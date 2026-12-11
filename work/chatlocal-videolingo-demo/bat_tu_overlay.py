@@ -410,7 +410,7 @@ def read_bazi_frames(directory, names, batch, backend, model, cache, *, reuse_fr
         elif active_backend in ("gemini", "codex"):
             runners = {"gemini": run_gemini_safe, "codex": run_codex, "claude": lambda d, c: run_claude(d, c, model)}
             names_vi = {"gemini": "Gemini", "codex": "ChatGPT", "claude": "Claude"}
-            order = [active_backend] + [e for e in ("gemini", "codex", "claude") if e != active_backend]
+            order = [active_backend] + [e for e in ("codex", "claude") if e != active_backend]
             rows = None
             for pos, engine in enumerate(order):
                 try:
