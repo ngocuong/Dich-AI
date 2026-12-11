@@ -42,6 +42,8 @@ STOP_QUEUE = JOBS / "stop-after-current"
 # Stage subprocess of the running video, so "Dừng ngay" can end it (and its ffmpeg/TTS children).
 CURRENT_STAGE = {"process": None}
 PREFETCH = {"process": None}
+REDO_NEXT = {"hook": None}  # gọi khi video đang làm lại bắt đầu xuất
+REDO_PRE = {"process": None}  # tiến trình làm trước cho video kế tiếp
 CHART_PREFETCH = {"process": None}
 PREFETCH_POLL = 5
 # Nhận dạng trước (chỉ video trên máy): giữ chỗ từng nguồn để hàng đợi, bản tải sẵn và bản nhận dạng trước không làm trùng.
@@ -2657,6 +2659,11 @@ def run_stages(job, action, limit, lock, *, chart_prefetched=False):
         if action == "all":
             charts = ["prepare_charts"] if job_chart_provider(job) and not chart_prefetched else []
             stages = charts + (["subtitles"] if not (job / "goc.srt").exists() else []) + ["review", "dubbing"]
+            try:
+                done_before = json.loads((job / ".da-chay-truoc").read_text())
+            except (OSError, ValueError):
+                done_before = []
+            stages = [stage for stage in stages if stage not in done_before]
             limit = sys.maxsize
         env = {**os.environ, "DICH_ENGINE": job_engine(job)}
         if action == "all":
@@ -2665,6 +2672,9 @@ def run_stages(job, action, limit, lock, *, chart_prefetched=False):
             if STOP_QUEUE.exists() and (job / ".stop-requested").exists():
                 result = subprocess.CompletedProcess([], STOPPED_NOW)
                 break
+            if stage == "dubbing" and REDO_NEXT.get("hook"):
+                hook, REDO_NEXT["hook"] = REDO_NEXT["hook"], None
+                hook()
             process = subprocess.Popen([sys.executable, "-u", __file__, stage, str(job), str(limit)],
                                        stdout=log, stderr=subprocess.STDOUT, **spawn_options(lock), env=env)
             CURRENT_STAGE["process"] = process
@@ -3395,108 +3405,168 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
     try:
         save()
         pre_download = {}  # tên video -> (luồng, kết quả) của video đã tải sẵn
-        for position, item in enumerate(work_items):
+        def setup_video(item, position):
+            """Chuẩn bị job của một video (chưa xoá gì ở thư mục kết quả cũ)."""
             v_name = item["dir"]
             item_charts = bool(item.get("redo_charts", redo_charts))
             item_translate = bool(item.get("redo_translate", redo_translate))
             item_dub = bool(item.get("redo_dub", redo_dub))
+            item_rules = bool(item.get("redo_rules", redo_rules)) and not item_translate
+            v_dir = playlist_dir / v_name
+            if not v_dir.is_dir():
+                raise ValueError(f"Không tìm thấy thư mục {v_name}")
+            source = ""
+            if (v_dir / "nguon.txt").is_file():
+                source = (v_dir / "nguon.txt").read_text(encoding="utf-8-sig").strip()
+            if not source:
+                mp4 = next(v_dir.glob("*.mp4"), None)
+                if mp4:
+                    source = str(mp4)
+            if not source:
+                raise ValueError(f"Thiếu nguon.txt trong {v_name}")
+            m = re.match(r"^(\d+)\s*-\s*(.+)$", v_name)
+            index = int(m.group(1)) if m else 1
+            name = m.group(2) if m else v_name
+            job = None
+            pre = pre_download.pop(v_name, None)
+            if pre:
+                pre[0].join()
+                job = pre[1]["job"]
+            if job is None:
+                job = create({"source": source, "folder": ""})
+            if position + 1 < len(work_items) and not STOP_QUEUE.exists():
+                next_name = work_items[position + 1]["dir"]
+                if next_name not in pre_download:
+                    pre_download[next_name] = start_redo_download(playlist_dir / next_name)
+            atomic(job / "tieu-de-vi.txt", name)
+            set_playlist_placement(job, folder, index, name)
+
+            if not item_charts:
+                if (v_dir / "la-so-goc").is_dir():
+                    shutil.copytree(v_dir / "la-so-goc", job / "la-so-goc", dirs_exist_ok=True)
+                atomic(job / "kieu-chen-la-so.txt", chart_layout_name)
+                if restore_playlist_chart(job, folder):
+                    atomic(job / "tu-dich-la-so.txt", chart_provider or "codex")
+            else:
+                (job / "la-so-vi.json").unlink(missing_ok=True)
+                (job / "la-so-da-quet.json").unlink(missing_ok=True)
+                shutil.rmtree(job / "la-so-goc", ignore_errors=True)
+                save_auto_chart(job, {"provider": chart_provider, "layout": chart_layout_name})
+
+            goc_srt = next(v_dir.glob("*.goc.srt"), None)
+            vi_srt = next(v_dir.glob("*.vi.srt"), None)
+            if not item_translate and goc_srt and vi_srt:
+                zh_rows = read_srt(goc_srt)
+                vi_rows = read_srt(vi_srt)
+                write_srt(job / "goc.srt", zh_rows)
+                write_srt(job / "nhap.srt", vi_rows)
+                write_srt(job / "da-hieu-dinh.vi.srt", vi_rows)
+                write_srt(job / "da-hieu-dinh.song-ngu.srt",
+                          {k: vi_rows.get(k, "") + "\n" + zh_rows[k] for k in zh_rows})
+                done = {str(k[0]): {"vi": vi_rows.get(k, ""), "uncertain": False} for k in zh_rows}
+                atomic(job / "tien-do.json", json.dumps(done, ensure_ascii=False))
+                atomic(job / "claude-sua.json", "[]")
+            else:
+                if goc_srt and not (job / "goc.srt").exists():
+                    atomic(job / "goc.srt", goc_srt.read_text(encoding="utf-8-sig"))
+                for fname in ("tien-do.json", "nhap.srt", "da-hieu-dinh.vi.srt",
+                              "da-hieu-dinh.song-ngu.srt", "claude-sua.json", "chu-de.json"):
+                    (job / fname).unlink(missing_ok=True)
+
+            (job / "ket-qua.txt").unlink(missing_ok=True)
+            (job / "output/output_dub.mp4").unlink(missing_ok=True)
+            (job / "output/output_sub.mp4").unlink(missing_ok=True)
+            if item_dub:
+                shutil.rmtree(job / "output/audio", ignore_errors=True)
+            if voice == NO_DUB:
+                (job / "khong-long-tieng").touch()
+            else:
+                (job / "khong-long-tieng").unlink(missing_ok=True)
+                atomic(job / "giong.txt", voice)
+            if not (job / "dich.txt").is_file():
+                atomic(job / "dich.txt", "chatgpt")
+
+            return job, v_dir, source, index, name, item_charts
+
+        def cleanup_old(v_dir, source, index, item_charts):
+            """Chỉ tới lượt video mới xoá ảnh lá số và MP4 cũ, để dừng giữa chừng không mất bản cũ của video sau."""
+            if item_charts:
+                gallery = playlist_dir / "La-so-tieng-Viet"
+                if gallery.is_dir():
+                    s_key = source_key(source)
+                    for sub in list(gallery.iterdir()):
+                        if not sub.is_dir():
+                            continue
+                        mc = sub / "moc-chen.json"
+                        if mc.is_file():
+                            try:
+                                if source_key(str(json.loads(mc.read_text()).get("nguon") or "")) == s_key:
+                                    shutil.rmtree(sub, ignore_errors=True)
+                            except Exception:
+                                pass
+                        elif sub.name.startswith(f"{index:03d}-"):
+                            shutil.rmtree(sub, ignore_errors=True)
+            for old_mp4 in v_dir.glob("*.mp4"):
+                old_mp4.unlink(missing_ok=True)
+
+        prepared = {}  # tên video -> việc chuẩn bị sẵn khi video trước đang xuất
+
+        def start_pre(pos):
+            """Video trước bắt đầu xuất thì video sau làm luôn lá số, dịch và rà lại."""
+            if pos >= len(work_items) or STOP_QUEUE.exists():
+                return
+            nxt = work_items[pos]
+            if nxt["dir"] in prepared:
+                return
+            state = {}
+
+            def work():
+                try:
+                    state["setup"] = setup_video(nxt, pos)
+                    job = state["setup"][0]
+                    stages = (["prepare_charts"] if job_chart_provider(job) else []) + \
+                             ([] if (job / "goc.srt").exists() else ["subtitles"]) + ["review"]
+                    done = []
+                    with (job / "tai-truoc.txt").open("wb") as log:
+                        for stage in stages:
+                            if STOP_QUEUE.exists():
+                                break
+                            process = subprocess.Popen(
+                                [sys.executable, "-u", __file__, stage, str(job), str(sys.maxsize)],
+                                stdout=log, stderr=subprocess.STDOUT, pass_fds=(lock.fileno(),),
+                                start_new_session=True,
+                                env={**os.environ, "DICH_ENGINE": job_engine(job), "VIDEOLINGO_SKIP_LATE_CHARTS": "1"})
+                            REDO_PRE["process"] = process
+                            process.wait()
+                            REDO_PRE["process"] = None
+                            if process.returncode:
+                                break
+                            done.append(stage)
+                    atomic(job / ".da-chay-truoc", json.dumps(done))
+                except Exception as exc:
+                    print(f"Chưa làm trước được video kế tiếp: {exc}", file=sys.stderr, flush=True)
+
+            thread = threading.Thread(target=work, daemon=True)
+            prepared[nxt["dir"]] = {"thread": thread, "state": state}
+            thread.start()
+
+        for position, item in enumerate(work_items):
+            v_name = item["dir"]
             if STOP_QUEUE.exists():
                 queue["phase"] = "Đã dừng theo yêu cầu"
                 save()
                 break
-            v_dir = playlist_dir / v_name
             queue["current"] = v_name
             save()
             try:
-                if not v_dir.is_dir():
-                    raise ValueError(f"Không tìm thấy thư mục {v_name}")
-                source = ""
-                if (v_dir / "nguon.txt").is_file():
-                    source = (v_dir / "nguon.txt").read_text(encoding="utf-8-sig").strip()
-                if not source:
-                    mp4 = next(v_dir.glob("*.mp4"), None)
-                    if mp4:
-                        source = str(mp4)
-                if not source:
-                    raise ValueError(f"Thiếu nguon.txt trong {v_name}")
-                m = re.match(r"^(\d+)\s*-\s*(.+)$", v_name)
-                index = int(m.group(1)) if m else 1
-                name = m.group(2) if m else v_name
-                job = None
-                pre = pre_download.pop(v_name, None)
-                if pre:
-                    pre[0].join()
-                    job = pre[1]["job"]
-                if job is None:
-                    job = create({"source": source, "folder": ""})
-                if position + 1 < len(work_items) and not STOP_QUEUE.exists():
-                    next_name = work_items[position + 1]["dir"]
-                    if next_name not in pre_download:
-                        pre_download[next_name] = start_redo_download(playlist_dir / next_name)
-                atomic(job / "tieu-de-vi.txt", name)
-                set_playlist_placement(job, folder, index, name)
-
-                if not item_charts:
-                    if (v_dir / "la-so-goc").is_dir():
-                        shutil.copytree(v_dir / "la-so-goc", job / "la-so-goc", dirs_exist_ok=True)
-                    atomic(job / "kieu-chen-la-so.txt", chart_layout_name)
-                    if restore_playlist_chart(job, folder):
-                        atomic(job / "tu-dich-la-so.txt", chart_provider or "codex")
-                else:
-                    (job / "la-so-vi.json").unlink(missing_ok=True)
-                    (job / "la-so-da-quet.json").unlink(missing_ok=True)
-                    shutil.rmtree(job / "la-so-goc", ignore_errors=True)
-                    gallery = playlist_dir / "La-so-tieng-Viet"
-                    if gallery.is_dir():
-                        s_key = source_key(source)
-                        for sub in list(gallery.iterdir()):
-                            if not sub.is_dir():
-                                continue
-                            mc = sub / "moc-chen.json"
-                            if mc.is_file():
-                                try:
-                                    if source_key(str(json.loads(mc.read_text()).get("nguon") or "")) == s_key:
-                                        shutil.rmtree(sub, ignore_errors=True)
-                                except Exception:
-                                    pass
-                            elif sub.name.startswith(f"{index:03d}-"):
-                                shutil.rmtree(sub, ignore_errors=True)
-                    save_auto_chart(job, {"provider": chart_provider, "layout": chart_layout_name})
-
-                goc_srt = next(v_dir.glob("*.goc.srt"), None)
-                vi_srt = next(v_dir.glob("*.vi.srt"), None)
-                if not item_translate and goc_srt and vi_srt:
-                    zh_rows = read_srt(goc_srt)
-                    vi_rows = read_srt(vi_srt)
-                    write_srt(job / "goc.srt", zh_rows)
-                    write_srt(job / "nhap.srt", vi_rows)
-                    write_srt(job / "da-hieu-dinh.vi.srt", vi_rows)
-                    write_srt(job / "da-hieu-dinh.song-ngu.srt",
-                              {k: vi_rows.get(k, "") + "\n" + zh_rows[k] for k in zh_rows})
-                    done = {str(k[0]): {"vi": vi_rows.get(k, ""), "uncertain": False} for k in zh_rows}
-                    atomic(job / "tien-do.json", json.dumps(done, ensure_ascii=False))
-                    atomic(job / "claude-sua.json", "[]")
-                else:
-                    if goc_srt and not (job / "goc.srt").exists():
-                        atomic(job / "goc.srt", goc_srt.read_text(encoding="utf-8-sig"))
-                    for fname in ("tien-do.json", "nhap.srt", "da-hieu-dinh.vi.srt",
-                                  "da-hieu-dinh.song-ngu.srt", "claude-sua.json", "chu-de.json"):
-                        (job / fname).unlink(missing_ok=True)
-
-                for old_mp4 in v_dir.glob("*.mp4"):
-                    old_mp4.unlink(missing_ok=True)
-                (job / "ket-qua.txt").unlink(missing_ok=True)
-                (job / "output/output_dub.mp4").unlink(missing_ok=True)
-                (job / "output/output_sub.mp4").unlink(missing_ok=True)
-                if item_dub:
-                    shutil.rmtree(job / "output/audio", ignore_errors=True)
-                if voice == NO_DUB:
-                    (job / "khong-long-tieng").touch()
-                else:
-                    (job / "khong-long-tieng").unlink(missing_ok=True)
-                    atomic(job / "giong.txt", voice)
-                if not (job / "dich.txt").is_file():
-                    atomic(job / "dich.txt", "chatgpt")
+                ready = prepared.pop(v_name, None)
+                prepared_state = None
+                if ready:
+                    ready["thread"].join()
+                    prepared_state = ready["state"].get("setup")
+                job, v_dir, source, index, name, item_charts = prepared_state or setup_video(item, position)
+                cleanup_old(v_dir, source, index, item_charts)
+                REDO_NEXT["hook"] = (lambda pos=position + 1: start_pre(pos)) if position + 1 < len(work_items) else None
 
                 prev_skip = os.environ.get("VIDEOLINGO_SKIP_YOUTUBE")
                 os.environ["VIDEOLINGO_SKIP_YOUTUBE"] = "1"
@@ -3535,6 +3605,7 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
         if queue["phase"] == "Đang làm lại playlist":
             queue["phase"] = "Đã dừng theo yêu cầu" if STOP_QUEUE.exists() else "Đã làm lại xong danh sách"
         queue["current"] = ""
+        REDO_NEXT["hook"] = None
         try:
             save()
             clean_runtime_tmp()
@@ -3819,7 +3890,7 @@ class Handler(BaseHTTPRequestHandler):
             pause_retries()
             if re.fullmatch(r"[a-f0-9]{20}", name) and (JOBS / name).is_dir():
                 (JOBS / name / ".stop-requested").touch()
-            for running in (process, chart_process):
+            for running in (process, chart_process, REDO_PRE["process"]):
                 if running is not None and running.poll() is None:
                     try:
                         kill_group(running.pid)
