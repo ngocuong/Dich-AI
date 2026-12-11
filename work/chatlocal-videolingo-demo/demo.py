@@ -2082,12 +2082,87 @@ def video_stage(job, stage):
         publish_video(job, media)
 
 
-def voices():
+CUSTOM_VOICES = JOBS / "giong-them"
+VOICE_NAME = re.compile(r"[^\W_][\w .\-]{0,63}")
+VOICE_EXTS = {".wav", ".mp3", ".flac", ".ogg", ".m4a"}
+VOICE_URL = "http://127.0.0.1:11436/v1/voices"
+
+
+def _enroll_voice(name, clip, description):
+    """Gửi mẫu giọng cho bộ giọng Việt (VieNeu giữ giọng trong bộ nhớ nên phải gửi lại sau mỗi lần nó khởi động)."""
+    boundary = "----vl" + secrets.token_hex(8)
+    fields = {"name": name, "description": description, "denoise": "true"}
+    body = b"".join(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
+        for key, value in fields.items())
+    body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{clip.name}"\r\n'
+             "Content-Type: application/octet-stream\r\n\r\n").encode() + clip.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    request = Request(VOICE_URL, body, {"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
-        with urlopen("http://127.0.0.1:11436/v1/voices", timeout=5) as response:
-            return json.load(response)["data"]
+        with urlopen(request, timeout=300):
+            return
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        try:
+            detail = json.loads(detail).get("detail") or detail
+        except ValueError:
+            pass
+        raise ValueError("Không thêm được giọng: " + str(detail)[:200]) from None
+    except (OSError, URLError):
+        raise ValueError("Chưa kết nối được bộ giọng Việt. Mở lại demo rồi thử lại.") from None
+
+
+def custom_voice_files():
+    return sorted(p for p in CUSTOM_VOICES.glob("*") if p.suffix.lower() in VOICE_EXTS) if CUSTOM_VOICES.is_dir() else []
+
+
+def restore_custom_voices(known):
+    """Đăng ký lại các giọng người dùng đã thêm mà bộ giọng chưa có (sau khi nó khởi động lại)."""
+    for clip in custom_voice_files():
+        if clip.stem in known:
+            continue
+        meta = clip.with_suffix(".json")
+        description = json.loads(meta.read_text(encoding="utf-8")).get("description", "") if meta.is_file() else ""
+        try:
+            _enroll_voice(clip.stem, clip, description or "giọng đã thêm")
+        except ValueError as exc:
+            print(f"Giọng đã lưu '{clip.stem}' chưa nạp lại được: {exc}", flush=True)
+
+
+def add_custom_voice(name, filename, data, description):
+    name = " ".join(str(name).split())
+    if not VOICE_NAME.fullmatch(name):
+        raise ValueError("Tên giọng gồm 1-64 chữ, số, dấu cách, '.', '-' hoặc '_'.")
+    if description and not VOICE_NAME.fullmatch(description):
+        raise ValueError("Mô tả chỉ gồm chữ, số, dấu cách, '.', '-' hoặc '_' (tối đa 64 ký tự).")
+    suffix = Path(filename or "").suffix.lower()
+    if suffix not in VOICE_EXTS:
+        raise ValueError("Chọn file âm thanh .wav, .mp3, .flac, .ogg hoặc .m4a (mẫu giọng 3-8 giây, sạch tiếng).")
+    if not data or len(data) > 20 * 1024 * 1024:
+        raise ValueError("File mẫu giọng trống hoặc lớn hơn 20 MB.")
+    if name in {v["id"] for v in voices(restore=False)}:
+        raise ValueError(f"Đã có giọng tên '{name}', chọn tên khác.")
+    CUSTOM_VOICES.mkdir(parents=True, exist_ok=True)
+    clip = CUSTOM_VOICES / (name + suffix)
+    clip.write_bytes(data)
+    try:
+        _enroll_voice(name, clip, description or "giọng đã thêm")
+    except ValueError:
+        clip.unlink(missing_ok=True)
+        raise
+    atomic(clip.with_suffix(".json"), json.dumps({"description": description}, ensure_ascii=False))
+
+
+def voices(restore=True):
+    try:
+        with urlopen(VOICE_URL, timeout=5) as response:
+            found = json.load(response)["data"]
     except (OSError, ValueError, KeyError):
         raise ValueError("Chưa kết nối được bộ giọng Việt. Mở lại demo rồi thử lại.") from None
+    if restore and any(p.stem not in {v["id"] for v in found} for p in custom_voice_files()):
+        restore_custom_voices({v["id"] for v in found})
+        return voices(restore=False)
+    return found
 
 
 def selected_engine(data):
@@ -3632,7 +3707,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.headers.get("Host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
-                or self.path not in ("/action", "/stop", "/stop-now", "/file", "/backup-api", "/youtube", "/pick-folder", "/review-settings", "/license-activate")
+                or self.path not in ("/action", "/stop", "/stop-now", "/file", "/backup-api", "/youtube", "/pick-folder", "/review-settings", "/license-activate", "/voice-add")
                 or self.headers.get("X-Demo-Token") != TOKEN):
             return self.send({"error": "Mở lại trang demo."}, code=403)
         if self.path == "/license-activate":
@@ -3660,6 +3735,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(yt.status())
             except Exception as exc:
                 return self.send({"error": str(exc)[:200]}, code=400)
+        if self.path == "/voice-add":
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if size > 30 * 1024 * 1024:
+                    raise ValueError("File mẫu giọng quá lớn.")
+                data = json.loads(self.rfile.read(size) or b"{}")
+                add_custom_voice(data.get("name", ""), data.get("filename", ""),
+                                 base64.b64decode(data.get("audio", ""), validate=True), str(data.get("description", "")).strip())
+                return self.send({"voices": voices()})
+            except (OSError, ValueError, KeyError) as exc:
+                return self.send({"error": str(exc)[:300]}, code=400)
         if self.path == "/pick-folder":
             try:
                 data = json.loads(self.rfile.read(int(self.headers["Content-Length"]) or 2) or b"{}")

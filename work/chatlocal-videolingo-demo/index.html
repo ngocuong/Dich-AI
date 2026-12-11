@@ -103,6 +103,16 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <textarea id="voiceText" rows="3" placeholder="Gõ một đoạn bất kỳ để nghe thử" spellcheck="false">Hôm nay chúng ta cùng xem một lá số. Cung Mệnh có Tham Lang, cung Phúc Đức hóa Kỵ nhập cung Tật Ách. Năm Giáp Thìn, tháng Ất Hợi, ngày Bính Dần, giờ Tân Mão. Người này tính cách khá cố chấp, nhưng gặp Lộc thì mọi việc sẽ thuận lợi hơn nhiều.</textarea>
 <button id="voiceTest" type="button">Nghe thử giọng này</button> <small id="voiceTestNote"></small>
 <audio id="voiceAudio" controls hidden style="width:100%;margin-top:8px"></audio>
+<hr>
+<strong>Thêm giọng mới</strong>
+<small>Tải lên một đoạn giọng mẫu 3-8 giây, sạch tiếng, một người nói. Giọng mới hiện trong danh sách và được lưu cho các lần sau.</small>
+<label for="newVoiceName">Tên giọng</label>
+<input id="newVoiceName" type="text" maxlength="64" placeholder="Ví dụ: Giọng thầy A">
+<label for="newVoiceDesc">Mô tả (tùy chọn)</label>
+<input id="newVoiceDesc" type="text" maxlength="64" placeholder="Ví dụ: nam trầm, chậm">
+<label for="newVoiceFile">File giọng mẫu (.wav, .mp3, .flac, .ogg, .m4a)</label>
+<input id="newVoiceFile" type="file" accept=".wav,.mp3,.flac,.ogg,.m4a,audio/*">
+<button id="newVoiceAdd" type="button">Thêm giọng này</button> <small id="newVoiceNote"></small>
 </details>
 <input type="hidden" id="engine" value="chatgpt">
 <p><small>Dịch bản đầu: ChatGPT qua Chatlocal. Chỉ khi hết phiên mới dùng Gemini API 3.8 Flash.</small></p>
@@ -896,6 +906,33 @@ for(const id of ["yt-auto","yt-privacy","yt-delete"]) $(id).onchange = async () 
 refresh().catch(showConnectionError);
 setInterval(() => refresh().catch(showConnectionError), 1600);
 
+$("newVoiceAdd").addEventListener("click", async () => {
+  const file = $("newVoiceFile").files[0], note = $("newVoiceNote");
+  if(!$("newVoiceName").value.trim() || !file) { note.textContent = "Nhập tên giọng và chọn file mẫu."; return; }
+  $("newVoiceAdd").disabled = true;
+  note.textContent = "Đang thêm giọng (vài giây đến vài chục giây)…";
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for(let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const response = await fetch("/voice-add", {
+      method:"POST", headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify({name:$("newVoiceName").value, description:$("newVoiceDesc").value, filename:file.name, audio:btoa(binary)})
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    const added = $("newVoiceName").value.trim().replace(/\s+/g, " ");
+    $("newVoiceName").value = $("newVoiceDesc").value = $("newVoiceFile").value = "";
+    await loadVoices();
+    $("voice").value = added;
+    $("voice").dispatchEvent(new Event("change"));
+    note.textContent = "Đã thêm giọng “" + added + "”. Bấm “Nghe thử giọng này” để nghe.";
+  } catch(error) {
+    note.textContent = error.message;
+  } finally {
+    $("newVoiceAdd").disabled = false;
+  }
+});
 $("voiceTest").addEventListener("click", async () => {
   const voice = $("voice").value;
   if(!voice) return;
