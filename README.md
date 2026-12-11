@@ -38,3 +38,6 @@ Những dữ liệu cá nhân (phiên ChatGPT, Gemini key, đăng nhập YouTube
 - Đọc chữ trên ảnh lá số bằng OCR của macOS chỉ có trên Mac; Windows để Codex/Gemini đọc thẳng ảnh.
 - Chatlocal và `VieNeu-TTS` là phần riêng, tự cài theo hướng dẫn của từng dự án.
 - Bản Windows chưa được thử trên máy Windows thật.
+
+## Tải model lần đầu
+Lần mở đầu tiên `videolingo.py` tự gọi `setup_models.py`: tải Qwen3-ASR (nhận dạng giọng nói), giọng đọc VieNeu-TTS (clone từ GitHub, cần `git`) và Ollama cùng model tóm tắt `qwen3.5:4b`. Tổng vài chục GB nên có thể mất lâu; mỗi bước chỉ làm một lần (đánh dấu trong `models/.ready`), bước lỗi sẽ được thử lại ở lần mở sau. Chạy riêng một bước: `python setup_models.py asr` (hoặc `tts`, `ollama`).

@@ -95,9 +95,19 @@ def stop():
     print("Đã tắt VideoLingo và các dịch vụ do nó bật.")
 
 
+def download_models():
+    """Lần đầu: tải Qwen3-ASR, giọng đọc, Ollama. Bước nào xong rồi thì bỏ qua."""
+    subprocess.run([str(PYTHON), str(ROOT / "setup_models.py")], env=environment())
+
+
 def start(open_browser):
     install()
+    download_models()
+    import shutil
     ollama = ROOT / "runtime" / ("ollama.exe" if WINDOWS else "ollama")
+    if not ollama.exists():
+        packed = next((ROOT / "runtime" / "ollama-pkg").rglob(ollama.name), None) if (ROOT / "runtime" / "ollama-pkg").exists() else None
+        ollama = packed or Path(shutil.which("ollama") or ollama)
     if ollama.exists() and not up("http://127.0.0.1:11435/api/version"):
         service("ollama", [str(ollama), "serve"], ROOT)
     vieneu = ROOT / "VieNeu-TTS"
