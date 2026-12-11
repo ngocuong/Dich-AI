@@ -20,7 +20,7 @@ CAN = {"甲": "Giáp", "乙": "Ất", "丙": "Bính", "丁": "Đinh", "戊": "M�
 CHI = {"子": "Tý", "丑": "Sửu", "寅": "Dần", "卯": "Mão", "辰": "Thìn", "巳": "Tỵ", "午": "Ngọ", "未": "Mùi", "申": "Thân", "酉": "Dậu", "戌": "Tuất", "亥": "Hợi"}
 CAN_LIST, CHI_LIST = list(CAN), list(CHI)
 TRU = ["Năm", "Tháng", "Ngày", "Giờ"]
-CODEX_CHART_MODEL = "gpt-6.1-terra"
+CODEX_CHART_MODEL = "gpt-6.2-astra"
 
 
 def chart_guide():
