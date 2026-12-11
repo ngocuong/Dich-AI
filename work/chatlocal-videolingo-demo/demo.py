@@ -3360,6 +3360,42 @@ def list_ket_qua_playlists():
     return playlists
 
 
+def apply_current_rules(job, zh_rows, vi_rows, title):
+    """Đối chiếu bản Trung + Việt đã có với luật hiện tại (không gọi AI dịch lại).
+    Luật sửa thuật ngữ nằm trên máy chủ sửa dịch: không có key hợp lệ thì bản dịch giữ nguyên.
+    Trả về (bản Việt đã sửa, số câu đổi) và ghi ap-lai-luat.txt."""
+    text = title + " " + " ".join(zh_rows.values())
+    luong = bool(re.search("梁派|梁氏飞星|梁氏飛星|梁若瑜", text))
+    ziwei_hits = len(re.findall("紫微|斗数|斗數|疾厄宫|命宫|命宮|化忌|化禄|化祿|飞星|飛星", text))
+    bazi_hits = len(re.findall("八字|四柱|日主|十神|大运|大運|日柱|天干|地支|用神|喜神|忌神", text))
+    ziwei = luong or (ziwei_hits >= 5 and ziwei_hits > bazi_hits)
+    bazi = not ziwei and bazi_hits >= 3
+    profile = {"luong_phai": luong, "area": "Tử Vi Đẩu Số" if ziwei else "Tứ Trụ/Bát Tự" if bazi else ""}
+    keys = list(vi_rows)
+    fixed_list = fix_vi_many([(vi_rows[k], zh_rows.get(k, "")) for k in keys], profile)
+    fixed = dict(zip(keys, fixed_list))
+    fixed = fix_bazi_terms(job, zh_rows, fixed, profile)
+    changed = [(k, vi_rows[k], fixed[k]) for k in keys if fixed.get(k) != vi_rows[k]]
+    suspicious = []
+    if ziwei:
+        checked = [k for k in keys if k in zh_rows and fixed.get(k)]
+        found = _fixes_module().check_lines([(zh_rows[k], fixed[k]) for k in checked])
+        suspicious = [(k, issues) for k, issues in zip(checked, found) if issues]
+    lines = [f"Nhận diện chủ đề từ bản Trung có sẵn: {profile['area'] or 'không rõ'}"
+             + (" (Lương Phái)" if luong else "")
+             + f" (đoán theo từ khóa: {ziwei_hits} dấu hiệu Tử Vi, {bazi_hits} dấu hiệu Bát Tự; không gọi AI).",
+             f"Đã sửa {len(changed)} câu theo luật hiện tại; {len(suspicious)} câu vẫn bị kiểm tra nghi sai.", ""]
+    for k, old, new in changed:
+        lines += [f"[{k[1]}] Cũ: {old}", f"          Mới: {new}", ""]
+    if suspicious:
+        lines.append("CÂU CÒN NGHI SAI (cần người xem):")
+        for k, issues in suspicious:
+            lines += [f"[{k[1]}] {fixed[k]}", "   Trung: " + zh_rows[k], "   Nghi: " + "; ".join(issues), ""]
+    atomic(job / "ap-lai-luat.txt", "\n".join(lines))
+    print("\n".join(lines[:2]), flush=True)
+    return fixed, len(changed)
+
+
 def start_redo_download(v_dir, quality="best"):
     """Tải sẵn video kế tiếp của playlist làm lại khi video hiện tại đang chạy. Trả về (luồng, kết quả)
     với kết quả["job"] là job đã tạo và tải xong (hoặc None nếu lỗi: tới lượt thì tự tạo như bình thường)."""
@@ -3392,7 +3428,8 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
                           redo_dub=False, chart_provider="codex", chart_layout_name="full",
                           reupload_youtube=True, items=None, redo_rules=False, quality="best"):
     work_items = items if items else [
-        {"dir": v_name, "redo_charts": redo_charts, "redo_translate": redo_translate, "redo_dub": redo_dub}
+        {"dir": v_name, "redo_charts": redo_charts, "redo_translate": redo_translate, "redo_dub": redo_dub,
+         "redo_rules": redo_rules}
         for v_name in video_dirs
     ]
     queue_path = JOBS / "hang-doi.json"
@@ -3460,9 +3497,14 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
 
             goc_srt = next(v_dir.glob("*.goc.srt"), None)
             vi_srt = next(v_dir.glob("*.vi.srt"), None)
+            if item_rules and not (goc_srt and vi_srt):
+                raise ValueError(f"{v_name}: thiếu file .goc.srt hoặc .vi.srt nên không áp luật lên bản cũ được; tick “Dịch” để dịch lại.")
             if not item_translate and goc_srt and vi_srt:
                 zh_rows = read_srt(goc_srt)
                 vi_rows = read_srt(vi_srt)
+                if item_rules:
+                    vi_rows, n_changed = apply_current_rules(job, zh_rows, vi_rows, name)
+                    print(f"{v_name}: áp luật mới lên bản dịch cũ, sửa {n_changed} câu (chi tiết trong ap-lai-luat.txt).", flush=True)
                 write_srt(job / "goc.srt", zh_rows)
                 write_srt(job / "nhap.srt", vi_rows)
                 write_srt(job / "da-hieu-dinh.vi.srt", vi_rows)
@@ -3505,7 +3547,9 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
                         mc = sub / "moc-chen.json"
                         if mc.is_file():
                             try:
-                                if source_key(str(json.loads(mc.read_text()).get("nguon") or "")) == s_key:
+                                manifest = json.loads(mc.read_text())
+                                if (manifest.get("dich_vu") != "verified"
+                                        and source_key(str(manifest.get("nguon") or "")) == s_key):
                                     shutil.rmtree(sub, ignore_errors=True)
                             except Exception:
                                 pass
@@ -4066,9 +4110,10 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(it, dict) or not isinstance(it.get("dir"), str) or Path(it["dir"]).name != it["dir"]:
                             raise ValueError("Danh sách video làm lại không hợp lệ.")
                         c, t, d = bool(it.get("redo_charts")), bool(it.get("redo_translate")), bool(it.get("redo_dub"))
-                        if not (c or t or d):
-                            raise ValueError(f"Video {it['dir']} chưa chọn phần cần làm lại (lá số, dịch hoặc lồng tiếng).")
-                        clean_items.append({"dir": it["dir"], "redo_charts": c, "redo_translate": t, "redo_dub": d,
+                        r = bool(it.get("redo_rules"))
+                        if not (c or t or d or r):
+                            raise ValueError(f"Video {it['dir']} chưa chọn phần cần làm lại (lá số, dịch, áp luật hoặc lồng tiếng).")
+                        clean_items.append({"dir": it["dir"], "redo_charts": c, "redo_translate": t, "redo_dub": d, "redo_rules": r,
                                             "quality": it.get("quality") if it.get("quality") in QUALITIES else None})
                     videos = [it["dir"] for it in clean_items]
                     redo_charts = any(it["redo_charts"] for it in clean_items)

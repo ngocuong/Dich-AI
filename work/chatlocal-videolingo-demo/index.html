@@ -219,6 +219,7 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <div style="margin-top:12px">
 <label><input type="checkbox" id="redo-charts" style="width:auto"> Làm lại hình ảnh lá số tiếng Việt (áp dụng cả playlist)</label>
 <label><input type="checkbox" id="redo-translate" style="width:auto"> Làm lại phần dịch (áp dụng cả playlist)</label>
+<label><input type="checkbox" id="redo-rules" style="width:auto"> Áp luật mới lên bản dịch cũ, không dịch lại (nhanh; bỏ qua nếu đã tick “Dịch”)</label>
 <label><input type="checkbox" id="redo-dub" style="width:auto"> Làm lại lồng tiếng (áp dụng cả playlist)</label>
 <label><input type="checkbox" id="redo-youtube" style="width:auto" checked> Tự xóa video cũ trên playlist YouTube và đăng video mới</label>
 </div>
@@ -977,6 +978,7 @@ function renderRedoVideos() {
   const defCharts = $("redo-charts").checked;
   const defTrans = $("redo-translate").checked;
   const defDub = $("redo-dub").checked;
+  const defRules = $("redo-rules").checked;
   const defQuality = $("redo-quality").value || "best";
   box.replaceChildren(...pl.videos.map(v => {
     const row = document.createElement("div");
@@ -1011,6 +1013,7 @@ function renderRedoVideos() {
     opts.append(
       mkSub("redo-v-charts", "Lá số", defCharts),
       mkSub("redo-v-translate", "Dịch", defTrans),
+      mkSub("redo-v-rules", "Áp luật mới (nhanh)", defRules),
       mkSub("redo-v-dub", "Lồng tiếng", defDub)
     );
     const q = document.createElement("select");
@@ -1049,7 +1052,7 @@ $("redo-refresh").onclick = loadRedoPlaylists;
 $("redo-quality").onchange = () => { for(const s of $("redo-videos").querySelectorAll(".redo-v-quality")) s.value = $("redo-quality").value; };
 $("redo-all").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = true; };
 $("redo-none").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = false; };
-for(const [globalId, cls] of [["redo-charts", ".redo-v-charts"], ["redo-translate", ".redo-v-translate"], ["redo-dub", ".redo-v-dub"]]) {
+for(const [globalId, cls] of [["redo-charts", ".redo-v-charts"], ["redo-translate", ".redo-v-translate"], ["redo-rules", ".redo-v-rules"], ["redo-dub", ".redo-v-dub"]]) {
   $(globalId).onchange = () => {
     const val = $(globalId).checked;
     for(const cb of $("redo-videos").querySelectorAll(cls)) cb.checked = val;
@@ -1065,13 +1068,14 @@ $("redo-start").onclick = async () => {
     dir: r.querySelector(".redo-v-pick").value,
     redo_charts: r.querySelector(".redo-v-charts").checked,
     redo_translate: r.querySelector(".redo-v-translate").checked,
+    redo_rules: r.querySelector(".redo-v-rules").checked,
     redo_dub: r.querySelector(".redo-v-dub").checked,
     quality: r.querySelector(".redo-v-quality").value
   }));
   const reupload_youtube = $("redo-youtube").checked;
   if(!folder || !items.length) { showError(new Error("Chọn playlist và ít nhất một video.")); return; }
-  const missing = items.find(it => !it.redo_charts && !it.redo_translate && !it.redo_dub);
-  if(missing) { showError(new Error("Video \"" + missing.dir + "\" chưa chọn phần cần làm lại (Lá số, Dịch hoặc Lồng tiếng).")); return; }
+  const missing = items.find(it => !it.redo_charts && !it.redo_translate && !it.redo_rules && !it.redo_dub);
+  if(missing) { showError(new Error("Video \"" + missing.dir + "\" chưa chọn phần cần làm lại (Lá số, Dịch, Áp luật mới hoặc Lồng tiếng).")); return; }
   if(!await askConfirm("Làm lại " + items.length + " video đã chọn" + (reupload_youtube ? " và tự xóa video cũ trên YouTube để đăng bản mới?" : "?"))) return;
   posting = true;
   $("error").textContent = "";
