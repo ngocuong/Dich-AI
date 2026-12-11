@@ -3524,8 +3524,12 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
                 try:
                     state["setup"] = setup_video(nxt, pos)
                     job = state["setup"][0]
-                    stages = (["prepare_charts"] if job_chart_provider(job) else []) + \
-                             ([] if (job / "goc.srt").exists() else ["subtitles"]) + ["review"]
+                    # chỉ làm trước đúng phần đã tick cho video này
+                    want_charts = bool(nxt.get("redo_charts", redo_charts))
+                    want_translate = bool(nxt.get("redo_translate", redo_translate))
+                    stages = (["prepare_charts"] if want_charts and job_chart_provider(job) else []) + \
+                             (["subtitles"] if want_translate and not (job / "goc.srt").exists() else []) + \
+                             (["review"] if want_translate else [])
                     done = []
                     with (job / "tai-truoc.txt").open("wb") as log:
                         for stage in stages:
