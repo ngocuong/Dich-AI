@@ -236,6 +236,8 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <option value="corner-left">Góc nhỏ trên bên trái</option>
 </select>
 </div>
+<label for="redo-quality">Độ phân giải video tải lại (áp dụng cả playlist, có thể chỉnh riêng từng video)</label>
+<select id="redo-quality"><option value="best" selected>Tốt nhất (mặc định)</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
 <label for="redo-voice">Giọng lồng tiếng khi xuất lại</label>
 <select id="redo-voice"><option value="">Đang tải danh sách giọng…</option></select>
 <button id="redo-start" type="button">Bắt đầu làm lại</button>
@@ -975,6 +977,7 @@ function renderRedoVideos() {
   const defCharts = $("redo-charts").checked;
   const defTrans = $("redo-translate").checked;
   const defDub = $("redo-dub").checked;
+  const defQuality = $("redo-quality").value || "best";
   box.replaceChildren(...pl.videos.map(v => {
     const row = document.createElement("div");
     row.className = "redo-v-row";
@@ -1010,6 +1013,13 @@ function renderRedoVideos() {
       mkSub("redo-v-translate", "Dịch", defTrans),
       mkSub("redo-v-dub", "Lồng tiếng", defDub)
     );
+    const q = document.createElement("select");
+    q.className = "redo-v-quality";
+    q.style.cssText = "width:auto;margin:0;padding:2px 6px;font-size:13px";
+    q.title = "Độ phân giải tải video này";
+    for(const [val, text] of [["best", "Tốt nhất"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]]) q.append(new Option(text, val));
+    q.value = defQuality;
+    opts.append(q);
     row.append(label, opts);
     return row;
   }));
@@ -1036,6 +1046,7 @@ async function loadRedoPlaylists() {
 }
 $("redo-playlist").onchange = renderRedoVideos;
 $("redo-refresh").onclick = loadRedoPlaylists;
+$("redo-quality").onchange = () => { for(const s of $("redo-videos").querySelectorAll(".redo-v-quality")) s.value = $("redo-quality").value; };
 $("redo-all").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = true; };
 $("redo-none").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = false; };
 for(const [globalId, cls] of [["redo-charts", ".redo-v-charts"], ["redo-translate", ".redo-v-translate"], ["redo-dub", ".redo-v-dub"]]) {
@@ -1054,7 +1065,8 @@ $("redo-start").onclick = async () => {
     dir: r.querySelector(".redo-v-pick").value,
     redo_charts: r.querySelector(".redo-v-charts").checked,
     redo_translate: r.querySelector(".redo-v-translate").checked,
-    redo_dub: r.querySelector(".redo-v-dub").checked
+    redo_dub: r.querySelector(".redo-v-dub").checked,
+    quality: r.querySelector(".redo-v-quality").value
   }));
   const reupload_youtube = $("redo-youtube").checked;
   if(!folder || !items.length) { showError(new Error("Chọn playlist và ít nhất một video.")); return; }
@@ -1074,6 +1086,7 @@ $("redo-start").onclick = async () => {
         redo_charts:items.some(it => it.redo_charts),
         redo_translate:items.some(it => it.redo_translate),
         redo_dub:items.some(it => it.redo_dub),
+        quality:$("redo-quality").value || "best",
         reupload_youtube,
         chart_provider:$("redo-chart-provider").value,
         chart_layout:$("redo-chart-layout").value,
