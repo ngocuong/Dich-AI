@@ -2171,9 +2171,21 @@ def selected_engine(data):
 
 def selected_voice(data):
     voice = data.get("voice") or "Adam"
+    if voice == NO_DUB:  # chỉ dịch: không cần bộ giọng Việt đang chạy
+        return voice
     if not any(item["id"] == voice for item in voices()):
         raise ValueError("Chọn một giọng Việt trong danh sách.")
     return voice
+
+
+def known_voice_ids(voice):
+    """Các giọng bộ TTS đang có. Chỉ dịch (không lồng tiếng) thì không cần TTS chạy, trả rỗng thay vì báo lỗi."""
+    try:
+        return {item["id"] for item in voices()}
+    except ValueError:
+        if voice == NO_DUB:
+            return set()
+        raise
 
 
 BILIBILI_HOSTS = ("bilibili.com", "www.bilibili.com", "m.bilibili.com", "space.bilibili.com", "b23.tv")
@@ -3997,7 +4009,8 @@ class Handler(BaseHTTPRequestHandler):
                             return self.send({"deleted": deleted, "error": f"Không xóa hết được dữ liệu của {job.name}: {exc}"}, code=500)
                         deleted.append(job.name)
                     return self.send({"deleted": deleted})
-                voice = selected_voice(data) if any(not (job / "giong.txt").is_file() for job in jobs) else None
+                voice = selected_voice(data) if any(
+                    not (job / "giong.txt").is_file() and not (job / "khong-long-tieng").exists() for job in jobs) else None
                 auto_chart = auto_chart_choice(data.get("chart") or {})
                 for job in jobs:
                     if auto_chart and not readable_video(result_video(job)):
@@ -4039,7 +4052,7 @@ class Handler(BaseHTTPRequestHandler):
                     typed = str(data.get("playlist_name") or "").strip()[:100]
                     link_names = {link: (typed if len(groups) == 1 and typed and not web else g["name"])
                                   for g in groups for link in g["links"]}
-                    known = {item["id"] for item in voices()}
+                    known = known_voice_ids(voice)
                     chosen = data.get("group_voices") if isinstance(data.get("group_voices"), dict) else {}
                     per_link = {}
                     if isinstance(data.get("links"), list):
@@ -4071,7 +4084,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Mỗi lần nhập tối đa 100 link. Một link playlist có thể chứa nhiều video.")
                     per_link = {}
                     if isinstance(data.get("links"), list):
-                        known = {item["id"] for item in voices()}
+                        known = known_voice_ids(voice)
                         for item in data["links"]:
                             if (isinstance(item, dict) and item.get("url") in links
                                     and (item.get("voice") in known or item.get("voice") == NO_DUB)
@@ -4099,7 +4112,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action == "resume" and readable_video(result_video(job)):
                     return self.send({"id": job.name})
                 auto_chart = auto_chart_choice(data.get("chart") or {}) if action == "resume" else None
-                needs_voice = action == "dubbing" or (action == "resume" and not (job / "giong.txt").is_file())
+                needs_voice = action == "dubbing" or (action == "resume" and not (job / "giong.txt").is_file()
+                                                       and not (job / "khong-long-tieng").exists())
                 voice = selected_voice(data) if needs_voice else None
             if voice and not readable_video(result_video(job)):
                 atomic(job / "giong.txt", voice)
