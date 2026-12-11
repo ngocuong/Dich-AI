@@ -3590,7 +3590,7 @@ class Handler(BaseHTTPRequestHandler):
                         log.seek(max(0, log.seek(0, 2) - 4000))
                         file["log"] = log.read().decode(errors="replace")
             self.send({"folders": folders, "jobs": resumable, "busy": busy, "file": file,
-                       "supportsFiles": True, "supportsLiveBackup": True, "backupSessions": [
+                       "supportsFiles": False, "supportsLiveBackup": True, "backupSessions": [
                            {"id": session_id(session), "state": session_state(session, time.time()),
                             "until": session.get("until", 0), "name": session_label(session)}
                            for session in session_pool()["sessions"]

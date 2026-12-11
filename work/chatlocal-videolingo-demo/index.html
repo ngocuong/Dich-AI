@@ -536,7 +536,7 @@ async function refresh() {
     if(follow) log.scrollTop = log.scrollHeight;
   }
   displayedJob = job?.id || "";
-  $("file-panel").hidden = !state.supportsFiles;
+  $("file-panel").hidden = true;  // chưa thử nên ẩn
   updateFileButton();
   if(!filePosting) {
     const file = state.file;
