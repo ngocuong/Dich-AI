@@ -40,3 +40,9 @@ Những dữ liệu cá nhân (phiên ChatGPT, Gemini key, đăng nhập YouTube
 
 ## Tải model lần đầu
 Lần mở đầu tiên `videolingo.py` tự gọi `setup_models.py`: tải Qwen3-ASR (nhận dạng giọng nói), giọng đọc VieNeu-TTS (tải zip từ GitHub) và Ollama cùng model tóm tắt `qwen3.5:4b`. Tổng vài chục GB nên có thể mất lâu; mỗi bước chỉ làm một lần (đánh dấu trong `models/.ready`), bước lỗi sẽ được thử lại ở lần mở sau. Chạy riêng một bước: `python setup_models.py asr` (hoặc `tts`, `ollama`).
+
+## Đăng nhập Claude, ChatGPT, Gemini (bước rà lại 80 câu)
+Bước rà lại gọi các công cụ dòng lệnh đã đăng nhập sẵn trên máy bạn; app không tự đăng nhập hộ và không kiểm tra gói trả phí. Chỉ tick ô "Tôi có gói ... trả phí" cho dịch vụ bạn thật sự có.
+- **Claude** (gói Pro/Max): cài Claude Code, chạy `claude auth login`, kiểm tra `claude auth status` (`loggedIn: true` và `subscriptionType` là gói trả phí).
+- **ChatGPT** (gói Plus/Pro): Mac cài ứng dụng ChatGPT và đăng nhập (app tự tìm `codex` trong ứng dụng); Windows/Linux cài Codex CLI rồi chạy `codex login`. Kiểm tra `codex login status`.
+- **Gemini** (gói trả phí): cài ứng dụng Gemini và đăng nhập, nếu cần chạy `agy login`. Trên Mac `agy` nằm ở `/Applications/Gemini.app/Contents/Helpers/agy`, không nằm trong PATH nên gõ `agy` trần sẽ báo not found, vẫn bình thường. Xem model: `agy models`.

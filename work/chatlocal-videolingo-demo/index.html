@@ -120,6 +120,12 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <legend>Rà lại từng nhóm 80 câu</legend>
 <small>Chỉ tick dịch vụ bạn đã đăng ký gói trả phí. Dịch vụ không tick sẽ không được chọn và không bao giờ bị gọi.</small>
 <small>Trước khi tick, cài và đăng nhập ứng dụng tương ứng trên máy này. Mac: cài ứng dụng Gemini hoặc ChatGPT và đăng nhập, app tự tìm công cụ <code>agy</code>/<code>codex</code> nằm trong ứng dụng đó (không cần gõ trong Terminal); Claude cần cài Claude Code (lệnh <code>claude</code>). Windows/Linux: các lệnh <code>agy</code>, <code>codex</code>, <code>claude</code> phải chạy được trong Terminal. App không tự đăng nhập hộ và không kiểm tra gói trả phí.</small>
+<details><summary>Hướng dẫn đăng nhập Claude, ChatGPT, Gemini</summary>
+<p><b>Claude</b> (cần gói Pro/Max): cài Claude Code (<code>https://claude.com/claude-code</code>), mở Terminal (Windows: PowerShell) và chạy <code>claude auth login</code>, đăng nhập tài khoản Claude trong trình duyệt. Kiểm tra: <code>claude auth status</code> phải có <code>"loggedIn": true</code> và <code>"subscriptionType"</code> là gói trả phí.</p>
+<p><b>ChatGPT</b> (cần gói Plus/Pro): cài ứng dụng ChatGPT và đăng nhập, app tự tìm công cụ <code>codex</code> nằm trong đó. Trên Windows/Linux cài Codex CLI rồi chạy <code>codex login</code>. Kiểm tra: <code>codex login status</code> báo “Logged in using ChatGPT”.</p>
+<p><b>Gemini</b> (cần gói Gemini trả phí): cài ứng dụng Gemini và đăng nhập. Nếu công cụ <code>agy</code> chưa đăng nhập thì chạy <code>agy login</code>. Trên Mac, <code>agy</code> nằm trong ứng dụng nên gõ tên trần trong Terminal sẽ báo “not found”, bình thường; app tự gọi đúng đường dẫn. Xem model có sẵn: <code>agy models</code>.</p>
+<p>Làm xong mới tick ô tương ứng ở trên. Nếu một dịch vụ lỗi hoặc chưa đăng nhập, app tự chuyển sang dịch vụ còn lại bạn đã tick, hết thì bỏ qua bước rà lại.</p>
+</details>
 <label><input type="checkbox" id="plan-claude"> Tôi có gói Claude trả phí</label>
 <label><input type="checkbox" id="plan-codex"> Tôi có gói ChatGPT trả phí</label>
 <label><input type="checkbox" id="plan-gemini"> Tôi có gói Gemini trả phí</label>
