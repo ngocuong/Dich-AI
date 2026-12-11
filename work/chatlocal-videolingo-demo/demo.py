@@ -3360,7 +3360,7 @@ def list_ket_qua_playlists():
     return playlists
 
 
-def start_redo_download(v_dir):
+def start_redo_download(v_dir, quality="best"):
     """Tải sẵn video kế tiếp của playlist làm lại khi video hiện tại đang chạy. Trả về (luồng, kết quả)
     với kết quả["job"] là job đã tạo và tải xong (hoặc None nếu lỗi: tới lượt thì tự tạo như bình thường)."""
     result = {"job": None}
@@ -3371,6 +3371,7 @@ def start_redo_download(v_dir):
             if not source.startswith(("http://", "https://")) or STOP_QUEUE.exists():
                 return
             job = create({"source": source, "folder": ""})
+            write_quality(job, quality)
             with (job / "tai-truoc.txt").open("wb") as log:
                 process = subprocess.Popen([sys.executable, "-u", __file__, "download", str(job), "0"],
                                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -3389,7 +3390,7 @@ def start_redo_download(v_dir):
 
 def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, redo_translate=False,
                           redo_dub=False, chart_provider="codex", chart_layout_name="full",
-                          reupload_youtube=True, items=None):
+                          reupload_youtube=True, items=None, redo_rules=False, quality="best"):
     work_items = items if items else [
         {"dir": v_name, "redo_charts": redo_charts, "redo_translate": redo_translate, "redo_dub": redo_dub}
         for v_name in video_dirs
@@ -3412,6 +3413,7 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
             item_translate = bool(item.get("redo_translate", redo_translate))
             item_dub = bool(item.get("redo_dub", redo_dub))
             item_rules = bool(item.get("redo_rules", redo_rules)) and not item_translate
+            item_quality = item.get("quality") if item.get("quality") in QUALITIES else quality
             v_dir = playlist_dir / v_name
             if not v_dir.is_dir():
                 raise ValueError(f"Không tìm thấy thư mục {v_name}")
@@ -3434,10 +3436,13 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
                 job = pre[1]["job"]
             if job is None:
                 job = create({"source": source, "folder": ""})
+            write_quality(job, item_quality)
             if position + 1 < len(work_items) and not STOP_QUEUE.exists():
-                next_name = work_items[position + 1]["dir"]
+                next_item = work_items[position + 1]
+                next_name = next_item["dir"]
                 if next_name not in pre_download:
-                    pre_download[next_name] = start_redo_download(playlist_dir / next_name)
+                    next_quality = next_item.get("quality") if next_item.get("quality") in QUALITIES else quality
+                    pre_download[next_name] = start_redo_download(playlist_dir / next_name, next_quality)
             atomic(job / "tieu-de-vi.txt", name)
             set_playlist_placement(job, folder, index, name)
 
@@ -4063,7 +4068,8 @@ class Handler(BaseHTTPRequestHandler):
                         c, t, d = bool(it.get("redo_charts")), bool(it.get("redo_translate")), bool(it.get("redo_dub"))
                         if not (c or t or d):
                             raise ValueError(f"Video {it['dir']} chưa chọn phần cần làm lại (lá số, dịch hoặc lồng tiếng).")
-                        clean_items.append({"dir": it["dir"], "redo_charts": c, "redo_translate": t, "redo_dub": d})
+                        clean_items.append({"dir": it["dir"], "redo_charts": c, "redo_translate": t, "redo_dub": d,
+                                            "quality": it.get("quality") if it.get("quality") in QUALITIES else None})
                     videos = [it["dir"] for it in clean_items]
                     redo_charts = any(it["redo_charts"] for it in clean_items)
                     redo_translate = any(it["redo_translate"] for it in clean_items)
@@ -4086,6 +4092,7 @@ class Handler(BaseHTTPRequestHandler):
                     chart_provider = "codex"
                 chart_layout_name = chart_layout({"layout": str(data.get("chart_layout") or "full")})
                 reupload_youtube = bool(data.get("reupload_youtube", True))
+                redo_quality = data.get("quality") if data.get("quality") in QUALITIES else "best"
                 threading.Thread(
                     target=execute_redo_playlist,
                     args=(folder, videos, voice, lock),
@@ -4096,6 +4103,7 @@ class Handler(BaseHTTPRequestHandler):
                         "chart_provider": chart_provider,
                         "chart_layout_name": chart_layout_name,
                         "reupload_youtube": reupload_youtube,
+                        "quality": redo_quality,
                         "items": clean_items,
                     },
                     daemon=False,
