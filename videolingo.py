@@ -49,14 +49,65 @@ def up(url, timeout=2):
         return False
 
 
+SUPPORTED = ((3, 10), (3, 12))  # torch 2.8 và các thư viện nặng chưa có bản cho Python quá mới (3.13+)
+READY = VENV / ".videolingo-ready"
+
+
+def python_ok(command):
+    """True nếu lệnh này là một Python thật, bản 3.10 đến 3.12."""
+    try:
+        out = subprocess.run([*command, "-c", "import sys;print(sys.version_info[0], sys.version_info[1])"],
+                             capture_output=True, text=True, timeout=30).stdout.split()
+        return len(out) == 2 and SUPPORTED[0] <= (int(out[0]), int(out[1])) <= SUPPORTED[1]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def find_python():
+    """Python 3.10-3.12 để tạo môi trường; Python mới hơn (ví dụ 3.15) làm torch không cài được."""
+    candidates = [[sys.executable]]
+    if WINDOWS:
+        candidates += [["py", f"-3.{minor}"] for minor in (12, 11, 10)]
+    candidates += [[f"python3.{minor}"] for minor in (12, 11, 10)] + [["python3"], ["python"]]
+    for command in candidates:
+        if python_ok(command):
+            return command
+    return None
+
+
+def offer_python():
+    """Chưa có Python phù hợp: trên Windows đề nghị tự cài 3.12 bằng winget, nơi khác hướng dẫn cài."""
+    print("\nMáy chưa có Python 3.10, 3.11 hoặc 3.12 (bản mới hơn như 3.13 đến 3.15 chưa chạy được torch).", flush=True)
+    if WINDOWS and subprocess.run(["where", "winget"], capture_output=True).returncode == 0:
+        if input("Tự cài Python 3.12 bằng winget bây giờ? (Y/N): ").strip().lower() in ("y", "yes", "c"):
+            code = subprocess.run(["winget", "install", "-e", "--id", "Python.Python.3.12", "--scope", "user",
+                                   "--accept-package-agreements", "--accept-source-agreements"]).returncode
+            if code == 0:
+                command = ["py", "-3.12"]
+                if python_ok(command):
+                    return command
+                print("Đã cài Python 3.12. Hãy đóng cửa sổ này rồi mở lại 'Mo VideoLingo.bat'.", flush=True)
+                raise SystemExit(0)
+    print("Hãy cài Python 3.12 tại https://www.python.org/downloads/ (Windows: tick \"Add python.exe to PATH\"), "
+          "rồi mở lại.", flush=True)
+    raise SystemExit(1)
+
+
 def install():
     """Lần đầu: tạo môi trường Python riêng và cài thư viện."""
-    if PYTHON.exists():
+    if PYTHON.exists() and READY.exists():
         return
+    if PYTHON.exists() and not python_ok([str(PYTHON)]):
+        import shutil
+        print("Môi trường cũ dùng Python không phù hợp. Đang tạo lại...", flush=True)
+        shutil.rmtree(VENV, ignore_errors=True)
+    base = [str(PYTHON)] if PYTHON.exists() else (find_python() or offer_python())
     print("Lần đầu chạy: đang tạo môi trường và cài thư viện (vài phút, cần Internet)...", flush=True)
-    subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
+    if not PYTHON.exists():
+        subprocess.run([*base, "-m", "venv", str(VENV)], check=True)
     subprocess.run([str(PYTHON), "-m", "pip", "install", "--upgrade", "pip"], check=True)
     subprocess.run([str(PYTHON), "-m", "pip", "install", "-r", str(VL / "requirements.txt")], check=True)
+    READY.write_text("ok")
 
 
 def service(name, command, cwd, extra=None):
