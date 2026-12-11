@@ -6,6 +6,7 @@ Bản tùy biến của [VideoLingo](https://github.com/Huanshere/VideoLingo) (A
 - `VideoLingo/`: mã VideoLingo đã sửa (không gồm `.venv`, kết quả, model).
 - `work/chatlocal-videolingo-demo/`: giao diện và hàng đợi (`demo.py`, `index.html`, `bat_tu_overlay.py`...).
 - `videolingo.py`: mở/tắt mọi thứ trên macOS, Windows, Linux. Bấm đúp `Mo VideoLingo.command` (Mac) hoặc `Mo VideoLingo.bat` (Windows); tắt bằng `Tat VideoLingo.*`. Lần đầu tự tạo môi trường Python và cài thư viện (cần Python 3.10+ và Internet).
+- Windows cần Python 3.10 trở lên. Nếu máy báo "Python was not found" (chỉ có lối tắt Microsoft Store), `Mo VideoLingo.bat` sẽ hỏi tự cài Python 3.12 bằng winget; hoặc cài tay từ python.org và nhớ tick "Add python.exe to PATH".
 
 ## Không có trong repo (phải tự chuẩn bị)
 - Cookie đăng nhập: `youtube-cookies.txt`, `bilibili-cookies.txt` (đặt ở thư mục gốc, đã bị `.gitignore` chặn).
