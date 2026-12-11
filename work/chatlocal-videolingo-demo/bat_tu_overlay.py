@@ -542,7 +542,7 @@ def recover_missing_charts(entries, readings, plan, names_by_time, directory, ba
     (ChatGPT <-> Gemini) đọc lại đúng khung đó; chỉ nhận lá thiếu khi đọc đủ bốn trụ và không lệch quy tắc.
     Nếu vẫn thiếu thì ghi cảnh báo rõ ràng, không đoán."""
     spent = 0
-    other = "gemini" if backend == "codex" else "codex"
+    other = "claude" if backend == "codex" else "codex"  # thay phiên ChatGPT và Claude, không dùng Gemini
     cache = Path(directory) / f"du-lieu-doc-anh-lan-2-{other}.json"
     for group in plan["groups"]:
         first = group["samples"][0]
