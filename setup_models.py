@@ -25,8 +25,7 @@ EXE = ".exe" if WINDOWS else ""
 VL_PYTHON = ROOT / "VideoLingo" / ".venv" / VENV_BIN / f"python{EXE}"
 HF_HOME = ROOT / "models" / "huggingface"
 OLLAMA_URL = "http://127.0.0.1:11435"
-VIENEU_REPO = "https://github.com/pnnbao97/VieNeu-TTS.git"
-VIENEU_COMMIT = "04044e1"  # bản đã dùng thử
+VIENEU_ZIP = "https://github.com/pnnbao97/VieNeu-TTS/archive/04044e1b8f822f946bafb2c88b716459f4164152.zip"  # bản đã dùng thử
 
 ASR_REPOS = (
     ["mlx-community/Qwen3-ASR-1.7B-8bit", "mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
@@ -57,10 +56,15 @@ def step_asr():
 def step_tts():
     folder = ROOT / "VieNeu-TTS"
     if not (folder / "pyproject.toml").is_file():
-        if not shutil.which("git"):
-            raise RuntimeError("Cần cài git để tải VieNeu-TTS (https://git-scm.com).")
-        subprocess.run(["git", "clone", VIENEU_REPO, str(folder)], check=True)
-        subprocess.run(["git", "-C", str(folder), "checkout", VIENEU_COMMIT], check=False)
+        archive = ROOT / "VieNeu-TTS.zip"
+        say("  tải mã nguồn VieNeu-TTS")
+        urllib.request.urlretrieve(VIENEU_ZIP, archive)
+        staging = ROOT / "VieNeu-TTS-tmp"
+        shutil.rmtree(staging, ignore_errors=True)
+        zipfile.ZipFile(archive).extractall(staging)
+        shutil.move(str(next(staging.iterdir())), str(folder))
+        shutil.rmtree(staging, ignore_errors=True)
+        archive.unlink()
     server = folder / "apps" / "openai_speech.py"
     text = server.read_text(encoding="utf-8")
     if 'VIENEU_LAZY_LOAD' not in text:  # chỉ nạp model khi có yêu cầu đầu tiên, đỡ tốn RAM lúc mở
