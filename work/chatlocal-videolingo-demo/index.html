@@ -523,7 +523,7 @@ async function refresh() {
   busy = state.busy || posting || filePosting;
   $("start").disabled = busy || !$("voice").value;
   $("scan_charts").disabled = busy;
-  $("stop").hidden = !state.supportsStop || !videoBusy || queue?.phase !== "Đang xử lý";
+  $("stop").hidden = !state.supportsStop || !videoBusy || !["Đang xử lý", "Đang làm lại playlist"].includes(queue?.phase);
   $("stop").disabled = posting || $("stop").dataset.requested === "1";
   if($("stop").dataset.requested === "1") $("stop").textContent = "Đang dừng sau video này…";
   if(!state.busy) { delete $("stopNow").dataset.requested; $("stopNow").textContent = "Dừng ngay"; }
