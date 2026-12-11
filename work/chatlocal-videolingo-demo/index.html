@@ -18,7 +18,6 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <div id="setup-banner" hidden style="border:1px solid #d29922;border-radius:6px;padding:10px;margin:10px 0"></div>
 <h1>VideoLingo × Chatlocal × File × MP3</h1>
 <p>Nhận dạng tiếng Trung, dịch sang tiếng Việt và lồng tiếng trên máy.</p>
-<p><a id="file-jump" href="#file-panel" hidden>Đến mục PDF, Word và MP3</a></p>
 <section>
 <details>
 <summary>Token ChatGpt dự phòng</summary>
@@ -537,7 +536,7 @@ async function refresh() {
     if(follow) log.scrollTop = log.scrollHeight;
   }
   displayedJob = job?.id || "";
-  $("file-panel").hidden = $("file-jump").hidden = !state.supportsFiles;
+  $("file-panel").hidden = !state.supportsFiles;
   updateFileButton();
   if(!filePosting) {
     const file = state.file;
