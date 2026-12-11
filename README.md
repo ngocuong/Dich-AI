@@ -18,8 +18,8 @@ Các luật thuật ngữ, sửa lỗi nghe nhầm, năm, giới tính, bảng t
 Cần có key do chủ dự án cấp:
 ```bash
 echo "VL-xxxxxxxx" > license.key                      # key được cấp
-echo "https://địa-chỉ-máy-chủ" > license-server.txt    # địa chỉ máy chủ được cấp
 ```
+Địa chỉ máy chủ đã có sẵn trong `license-server.txt` (`https://dich-ai-fix.fly.dev`). Muốn dùng máy chủ khác thì sửa file này hoặc đặt biến môi trường `VIDEOLINGO_LICENSE_URL`.
 Web chỉ mở sau khi nhập key đúng. Key hết hạn hoặc bị thu hồi thì web quay về màn nhập key. Các luật dịch chuyên biệt chỉ có khi key còn hiệu lực; không có thì bước dịch chạy bằng prompt chung.
 
 ## Lần đầu mở
@@ -28,7 +28,6 @@ Web chỉ mở sau khi nhập key đúng. Key hết hạn hoặc bị thu hồi 
    - accessToken ChatGPT (mục Phiên ChatGPT dự phòng) và Gemini API key. Chưa có cả hai thì nút Bắt đầu báo lỗi, không chạy.
    - Đăng nhập YouTube bằng OAuth client của chính bạn (tùy chọn, chỉ cần khi muốn đăng lên YouTube).
    - File cookie Bilibili/YouTube của bạn nếu cần tải video cần đăng nhập.
-3. Chủ dự án: sửa `license-server.txt` thành địa chỉ máy chủ thật trước khi đưa repo lên GitHub (đang là chỗ trống `CHANGE-ME`).
 
 Những dữ liệu cá nhân (phiên ChatGPT, Gemini key, đăng nhập YouTube, cookie) nằm ngoài repo: `~/.config/ai-video/`, `work/chatlocal-videolingo-demo/demo-data/`, `*cookies*.txt`. Chúng đã bị `.gitignore` chặn.
 
