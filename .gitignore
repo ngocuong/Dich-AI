@@ -1,0 +1,24 @@
+# Bí mật và dữ liệu cá nhân: KHÔNG đưa lên git
+*cookies*.txt
+*.env
+.env*
+Link-video.txt
+demo-data/
+Ket-qua/
+source/
+tmp/
+cache/
+logs/
+models/
+runtime/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*.bak*
+output/
+history/
+
+license.key
+
+/VideoLingo/custom_terms.goc.xlsx

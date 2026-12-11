@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VideoLingo — nhập key</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+main{width:min(440px,92vw);background:#161b22;border:1px solid #30363d;border-radius:10px;padding:28px}
+h1{font-size:1.2rem;margin:0 0 6px}p{color:#9da7b3;font-size:.9rem;line-height:1.5}
+input{width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:inherit;font-size:1rem;margin:10px 0}
+button{width:100%;padding:10px;border:0;border-radius:6px;background:#238636;color:#fff;font-size:1rem;cursor:pointer}
+#msg{min-height:1.4em;color:#f85149;font-size:.9rem}
+</style></head><body><main>
+<h1>VideoLingo × Chatlocal</h1>
+<p>Nhập key do người cấp phép gửi cho bạn để dùng. Key gắn với máy này và có hạn dùng.</p>
+<input id="key" type="password" placeholder="VL-..." autocomplete="off" autofocus>
+<button id="go">Kích hoạt</button>
+<p id="msg" aria-live="polite"></p>
+<p id="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+fetch("/license-status").then(r => r.json()).then(s => { if(s.message) $("status").textContent = s.message; });
+async function activate() {
+  $("msg").textContent = "";
+  $("go").disabled = true;
+  try {
+    const r = await fetch("/license-activate", {method:"POST",
+      headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify({key:$("key").value})});
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error || "Không kích hoạt được.");
+    location.reload();
+  } catch(e) { $("msg").textContent = e.message; }
+  $("go").disabled = false;
+}
+$("go").onclick = activate;
+$("key").onkeydown = e => { if(e.key === "Enter") activate(); };
+</script></body></html>

@@ -1,0 +1,242 @@
+# * Settings marked with * are advanced settings that won't appear in the Streamlit page and can only be modified manually in config.py
+# recommend to set in streamlit page
+# -------------------
+# version: "3.1.1"
+# author: "Huanshere"
+# -------------------
+
+## ======================== Basic Settings ======================== ##
+
+display_language: vi
+
+# API settings
+api:
+  key: local-not-needed
+  base_url: http://127.0.0.1:11435/v1
+  model: videolingo-vi
+  llm_support_json: true
+# *Number of LLM multi-threaded accesses, set to 1 if using local LLM
+  reasoning_effort: none
+max_workers: 1
+
+# Language settings, written into the prompt, can be described in natural language
+target_language: Vietnamese (tiếng Việt)
+
+# Whether to use Demucs for vocal separation before transcription
+demucs: false
+
+whisper:
+  # Recognition language ISO 639-1, or "auto"
+  language: zh
+  detected_language: zh
+  # Recognition runtime: "local" (default), "elevenlabs" or "mai" (MAI-Transcribe-2).
+  runtime: local
+  # Local ASR backend: "qwen" (default: Qwen3-ASR + Qwen3-ForcedAligner-0.6B) or "whisperx".
+  # whisperx is not installed by the installer. Install its packages yourself from
+  # docs/pages/docs/whisperx-manual.en-US.md, then set backend to whisperx.
+  backend: qwen
+  # *Qwen3-ASR size: "1.7b" (more accurate) or "0.6b" (faster, less memory)
+  qwen_model: 1.7b
+  # *Qwen engine: "auto" (MLX on Apple Silicon, qwen-asr/transformers elsewhere), "mlx" or "transformers"
+  qwen_engine: mlx
+  # Từ khóa nhận dạng và bảng sửa nghe nhầm lấy từ máy chủ sửa dịch (cần key), không để trong repo.
+  # *WhisperX only: large-v3. A name containing "turbo" (including large-v3-turbo) is
+  # rewritten to large-v3 before loading. For zh, WhisperX forces Belle/large-v3 and ignores this.
+  model: large-v3
+  # ElevenLabs API key (experimental)
+  elevenlabs_api_key: your_elevenlabs_api_key
+  # Azure Speech key and region for optional MAI-Transcribe-2. Leave the region
+  # empty to detect it from the key, or enter a region/resource endpoint in the UI.
+  mai_api_key: ''
+  mai_region: ''
+  # MAI provider: "azure" (default for existing MAI users) or "openrouter".
+  mai_provider: azure
+  # OpenRouter API key for optional MAI-Transcribe-2 via OpenRouter.
+  mai_openrouter_api_key: ''
+
+# Whether to burn subtitles into the video
+burn_subtitles: true
+
+## ======================== Advanced Settings ======================== ##
+# *🔬 h264_nvenc GPU acceleration for ffmpeg, make sure your GPU supports it
+ffmpeg_gpu: true
+
+# *Youtube settings
+youtube:
+  cookies_path: ''
+
+# *Default resolution for downloading YouTube videos [360, 1080, best]
+ytb_resolution: '720'
+
+subtitle:
+  # *Maximum length of each subtitle line in characters
+  max_length: 75
+  # *Translated subtitles are slightly larger than source subtitles, affecting the reference length for subtitle splitting
+  target_multiplier: 1.0
+  # *Subtitles burned into the subtitle video and into the dubbed video [bilingual, translation, source]
+  sub_video_subtitles: translation
+  dub_video_subtitles: translation
+  # *Style of the burned-in subtitles. Colors are &HBBGGRR, &HAABBGGRR (AA is the transparency) or #RRGGBB. An empty font_name uses the default font of the system
+  style:
+    source:
+      font_name: ''
+      font_size: 15
+      font_color: '&HFFFFFF'
+      outline_color: '&H000000'
+      outline_width: 1
+    translation:
+      font_name: ''
+      font_size: 17
+      font_color: '&H00FFFF'
+      outline_color: '&H000000'
+      outline_width: 1
+      back_color: '&H33000000'
+      margin_v: 27
+
+# *Summary length, set low to 2k if using local LLM
+summary_length: 2000
+
+# *Maximum number of words for the first rough cut, below 18 will cut too finely affecting translation, above 22 is too long and will make subsequent subtitle splitting difficult to align
+max_split_length: 20
+# false: long sentences are cut between words without the LLM (much faster, slightly less natural)
+split_meaning_llm: false
+
+# *Whether to reflect the translation result in the original text
+reflect_translate: false
+
+# *Style of the translation in your own words, e.g. 'colloquial, short sentences'. Empty = no extra requirement
+translation_style: 'Natural, concise Vietnamese subtitles. Preserve names, numbers and technical terms. Do not add explanations.'
+# *Whether to pause after extracting professional terms and before translation, allowing users to manually adjust the terminology table output\log\terminology.json
+pause_before_translate: false
+
+# *Whether to pause after the translation and before the subtitles are generated, allowing users to manually adjust the Translation column of output\log\translation_results.xlsx
+pause_after_translate: false
+
+## ======================== Dubbing Settings ======================== ##
+# TTS selection [edge_tts, openai_tts, fish_audio, f5tts, sf_fish_tts, sf_cosyvoice2, gpt_sovits, custom_tts]
+tts_method: openai_tts
+
+# SiliconFlow FishTTS
+sf_fish_tts:
+  # SiliconFlow API key
+  api_key: YOUR_API_KEY
+  # only for mode "preset"
+  voice: anna
+  # *only for mode "custom", dont set manually
+  custom_name: ''
+  voice_id: ''
+  # preset, custom, dynamic
+  mode: preset
+
+# OpenAI TTS: the speech endpoint of OpenLux, or of another service with the API of OpenAI
+openai_tts:
+  api_key: local-not-needed
+  voice: Adam
+  # *Base URL and model of the speech endpoint
+  base_url: http://127.0.0.1:11436/v1
+  model: vieneu-v3-turbo
+
+# Speaker diarization: the main speaker (Thầy) keeps openai_tts.voice, the others get other_voices in turn
+diarization:
+  enabled: false
+  other_voices: ['Thiện Minh', 'Trúc Ly']
+
+# Fish Audio, the official API (https://fish.audio)
+fish_audio:
+  api_key: YOUR_FISH_AUDIO_KEY
+  # clone: the voice of the video is cloned; preset: the fixed voice of voice_id
+  mode: clone
+  # The voice of the mode "preset": the ID of a voice of fish.audio, the last part of the address of its page
+  voice_id: 74c6aba5cbf94a15bbdc547ffce5cb38
+  # The voices that the page offers by name. Add the voices of fish.audio that you like: name and ID
+  voices:
+    语彤 Yutong (中文, female): 74c6aba5cbf94a15bbdc547ffce5cb38
+    浩然 Haoran (中文, male): d675c275d1d44e57b4ef3840c5a23209
+  # *s2.1-pro, s2-pro or s1
+  model: s2.1-pro
+
+# SiliconFlow CosyVoice2 Clone
+sf_cosyvoice2:
+  api_key: YOUR_SF_KEY
+
+# Edge TTS configuration
+edge_tts:
+  voice: zh-CN-XiaoxiaoNeural
+
+# SoVITS configuration
+gpt_sovits:
+  character: Huanyuv2
+  refer_mode: 3
+
+# F5-TTS, 302.ai API only: the voice of the video is cloned
+f5tts:
+  302_api: YOUR_302_API_KEY
+
+# *Audio speed range
+speed_factor:
+  min: 1
+  accept: 1.2 # Maximum acceptable speed
+  max: 1.4
+
+# *Merge audio configuration
+min_subtitle_duration: 2.5 # Minimum subtitle duration, will be forcibly extended
+min_trim_duration: 3.5 # Subtitles shorter than this value won't be split
+tolerance: 1.5 # Allowed extension time to the next subtitle
+
+# *Raw audio extraction quality (raw.mp3). Demucs vocals and voice-clone reference clips inherit this bandwidth;
+# *16000 caps them near 7 kHz. v2.2.1 used 32000 / 128k. Existing output/audio/raw.mp3 is not re-extracted.
+audio:
+  raw_sample_rate: 32000
+  raw_bitrate: 128k
+
+
+
+
+
+## ======================== Additional settings ======================== ##
+
+# Whisper model directory
+model_dir: ./_model_cache
+
+# Supported upload video formats
+allowed_video_formats:
+- mp4
+- mov
+- avi
+- mkv
+- flv
+- wmv
+- webm
+
+allowed_audio_formats:
+- wav
+- mp3
+- flac
+- m4a
+
+# Spacy models. Other languages use built-in defaults (ko, pt, nl, sv, da, fi, pl, el, ro, mk)
+# or, without a spaCy pipeline (e.g. ar, th, vi), punctuation-only sentence splitting.
+spacy_model_map:
+  en: en_core_web_md
+  ru: ru_core_news_md
+  fr: fr_core_news_md
+  ja: ja_core_news_md
+  es: es_core_news_md
+  de: de_core_news_md
+  it: it_core_news_md
+  zh: zh_core_web_md
+
+# Word joiners. Languages not listed: zh/yue/ja/th/lo/km/my/bo join without spaces, all others with spaces.
+# Languages that use space as separator
+language_split_with_space:
+- en
+- es
+- fr
+- de
+- it
+- ru
+
+# Languages that do not use space as separator
+language_split_without_space:
+- zh
+- ja

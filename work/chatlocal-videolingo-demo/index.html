@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoLingo × Chatlocal × File × MP3</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#11151c;color:#e9eef7}
+main{max-width:760px;margin:42px auto;padding:0 18px}section{background:#1a2230;border:1px solid #324057;border-radius:14px;padding:20px;margin:16px 0}
+h1,h2{margin:0 0 12px}h2{font-size:1.05rem}p{line-height:1.55}label{display:block;margin:12px 0 5px}
+input,select,textarea,button{box-sizing:border-box;font:inherit;color:inherit;background:#111927;border:1px solid #53657c;border-radius:8px;padding:9px}
+select,input[type=text],input[type=password],textarea,progress{width:100%}input[type=number]{width:92px}
+button{background:#244577;margin:9px 4px 0 0;cursor:pointer}button:disabled{opacity:.45;cursor:default}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c9e1;max-height:220px;overflow:auto}
+#chart-panel{margin:16px 0 4px;padding:0 14px 14px;border:1px solid #53657c;border-radius:8px}#chart-panel legend{padding:0 5px;font-weight:600}#chart-panel input[type=file]{max-width:100%}
+details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap:anywhere}#error{color:#ffaf9f}
+</style>
+<main>
+<div id="setup-banner" hidden style="border:1px solid #d29922;border-radius:6px;padding:10px;margin:10px 0"></div>
+<h1>VideoLingo × Chatlocal × File × MP3</h1>
+<p>Nhận dạng tiếng Trung, dịch sang tiếng Việt và lồng tiếng trên máy.</p>
+<p><a id="file-jump" href="#file-panel" hidden>Đến mục PDF, Word và MP3</a></p>
+<section>
+<details>
+<summary>Token ChatGpt dự phòng</summary>
+<p><small>Đăng nhập tài khoản ChatGPT dự phòng, mở <a href="https://chatgpt.com/api/auth/session" target="_blank" rel="noopener noreferrer">trang phiên đăng nhập</a>, rồi dán accessToken hoặc toàn bộ JSON vào đây. Dán và lưu từng phiên một. App thử lần lượt các phiên còn dùng được. Phiên báo 429 được thử lại sau 1 giờ.</small></p>
+<form id="backup-form">
+<label for="backup-key">accessToken hoặc JSON phiên đăng nhập</label>
+<input type="password" id="backup-key" autocomplete="off" required>
+<label for="backup-name">Tên tài khoản (không bắt buộc, để trống thì tự lấy email trong token)</label>
+<input type="text" id="backup-name" autocomplete="off" maxlength="80">
+<button id="backup-save" type="submit">Thêm phiên dự phòng</button>
+</form>
+<label for="backup-list">Các phiên đã lưu</label>
+<select id="backup-list"></select>
+<button id="backup-rename" type="button" disabled>Đổi tên phiên đã chọn</button>
+<button id="backup-clear" type="button" disabled>Xóa accessToken đã chọn</button>
+<p id="backup-status" aria-live="polite"></p>
+<p id="backup-result" role="status"></p>
+</details>
+</section>
+<section>
+<details>
+<summary>Gemini API 3.8 Flash dự phòng</summary>
+<p><small>Lấy key ở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Dán và lưu từng key. Chỉ khi phiên chính và các Access Token ChatGPT dự phòng đều không dùng được, app mới thử các key Gemini API 3.8 Flash. Key hết lượt có thể thử lại sau 10 phút.</small></p>
+<form id="gemini-form">
+<label for="gemini-key">Gemini API key</label>
+<input type="password" id="gemini-key" autocomplete="off" required>
+<label for="gemini-name">Tài khoản mail (không bắt buộc, để nhớ key của mail nào)</label>
+<input type="text" id="gemini-name" autocomplete="off" maxlength="80" placeholder="vd: ten@gmail.com">
+<button id="gemini-save" type="submit" disabled>Thêm key Gemini</button>
+</form>
+<label for="gemini-list">Các key Gemini đã lưu</label>
+<select id="gemini-list"></select>
+<button id="gemini-rename" type="button" disabled>Đổi mail key đã chọn</button>
+<button id="gemini-clear" type="button" disabled>Xóa key Gemini đã chọn</button>
+<p id="gemini-status" aria-live="polite"></p>
+<p id="gemini-result" role="status"></p>
+</details>
+</section>
+<section>
+<details id="yt-panel">
+<summary>Đăng YouTube tự động</summary>
+<p id="yt-state" aria-live="polite"><small>Đang kiểm tra…</small></p>
+<div id="yt-client" hidden>
+<small>Bước một lần: dán nội dung file JSON OAuth client (loại Desktop app) tải từ Google Cloud.</small>
+<textarea id="yt-json" rows="4" spellcheck="false" placeholder='{"installed":{...}}'></textarea>
+<button id="yt-save" type="button">Lưu OAuth client</button>
+</div>
+<div id="yt-main" hidden>
+<label for="yt-account">Đăng lên tài khoản / kênh</label>
+<select id="yt-account"></select>
+<button id="yt-login" type="button">Thêm tài khoản YouTube khác</button>
+<button id="yt-logout" type="button">Xóa tài khoản đang chọn</button>
+<p><small id="yt-link"></small></p>
+<label><input type="checkbox" id="yt-auto" style="width:auto"> Tự đăng mỗi video xong lên kênh đã đăng nhập</label>
+<label><input type="checkbox" id="yt-delete" style="width:auto"> Đăng xong thì xóa video trên máy (giữ phụ đề và file giữ chỗ vài KB để không làm lại)</label>
+<label for="yt-privacy">Chế độ khi đăng</label>
+<select id="yt-privacy"><option value="private">Riêng tư</option><option value="unlisted">Không công khai</option><option value="public">Công khai</option></select>
+<label for="yt-folder">Đăng playlist đã làm xong từ Ket-qua (tạo playlist cùng tên, video tên 001, 002…, mô tả là tên file)</label>
+<select id="yt-folder"></select>
+<button id="yt-folder-go" type="button">Đăng cả playlist lên YouTube</button>
+</div>
+</details>
+</section>
+<section>
+<h2>1. Nhập link và chọn giọng</h2>
+<label for="source">Link video YouTube, Bilibili hoặc Facebook</label>
+<textarea id="source" rows="4" placeholder="Dán mỗi link trên một dòng. Hỗ trợ playlist YouTube và Bilibili." spellcheck="false"></textarea>
+<label for="list-name">Tên playlist (tuỳ chọn): các link lẻ ở trên sẽ gom vào playlist này và đăng YouTube cùng tên</label>
+<input type="text" id="list-name" placeholder="Để trống nếu không cần playlist">
+<label for="local-folder">Thêm folder video trên máy (xong mỗi video tự đăng YouTube vào playlist tên folder). Chung nút Bắt đầu bên dưới; xếp thứ tự chạy bằng ▲▼</label>
+<textarea id="local-folder" rows="2" placeholder="Mỗi dòng một folder. Folder tổng thì mỗi folder con có video thành một playlist riêng." spellcheck="false"></textarea>
+<button id="pick-folder" type="button">Chọn folder…</button>
+<small id="folder-note"></small>
+<div id="per-link" hidden>
+<small>Giọng riêng cho từng link (có thể chọn không lồng tiếng):</small>
+<div id="per-link-rows"></div>
+</div>
+<small>Mỗi playlist có thư mục riêng trong Ket-qua. Tên thư mục và tên video được dịch sang tiếng Việt.</small>
+<details id="voice-panel">
+<summary>Giọng lồng tiếng Việt <small id="voice-summary"></small></summary>
+<label for="voice">Chọn giọng</label>
+<select id="voice"><option value="">Đang tải danh sách giọng…</option></select>
+<textarea id="voiceText" rows="3" placeholder="Gõ một đoạn bất kỳ để nghe thử" spellcheck="false">Hôm nay chúng ta cùng xem một lá số. Cung Mệnh có Tham Lang, cung Phúc Đức hóa Kỵ nhập cung Tật Ách. Năm Giáp Thìn, tháng Ất Hợi, ngày Bính Dần, giờ Tân Mão. Người này tính cách khá cố chấp, nhưng gặp Lộc thì mọi việc sẽ thuận lợi hơn nhiều.</textarea>
+<button id="voiceTest" type="button">Nghe thử giọng này</button> <small id="voiceTestNote"></small>
+<audio id="voiceAudio" controls hidden style="width:100%;margin-top:8px"></audio>
+</details>
+<input type="hidden" id="engine" value="chatgpt">
+<p><small>Dịch bản đầu: ChatGPT qua Chatlocal. Chỉ khi hết phiên mới dùng Gemini API 3.8 Flash.</small></p>
+<fieldset id="review-panel">
+<legend>Rà lại từng nhóm 80 câu</legend>
+<small>Chỉ tick dịch vụ bạn đã đăng ký gói trả phí. Dịch vụ không tick sẽ không được chọn và không bao giờ bị gọi.</small>
+<label><input type="checkbox" id="plan-claude"> Tôi có gói Claude trả phí</label>
+<label><input type="checkbox" id="plan-codex"> Tôi có gói ChatGPT trả phí</label>
+<label><input type="checkbox" id="plan-gemini"> Tôi có gói Gemini trả phí</label>
+<label for="review-engine">Dịch vụ rà lại</label>
+<select id="review-engine"></select>
+<small id="review-note"></small>
+</fieldset>
+<fieldset id="chart-panel">
+<legend>Lá số tiếng Việt trong video</legend>
+<p>VideoLingo chuẩn bị ảnh và mốc lá số trước. Ảnh đã lưu được dùng lại khi xuất video.</p>
+<label for="chart-provider">Dịch ảnh lá số</label>
+<select id="chart-provider">
+<option value="">Tắt dịch lá số tự động</option>
+<option value="codex">ChatGPT đọc và dịch ảnh lá số</option>
+<option value="gemini">Gemini đọc và dịch ảnh lá số</option>
+</select>
+<div id="chart-layout-control" hidden>
+<label for="chart-layout">Kiểu chèn lá số</label>
+<select id="chart-layout">
+<option value="full">Toàn màn hình</option>
+<option value="replace">Đè đúng vị trí lá số gốc</option>
+<option value="corner">Góc nhỏ trên bên phải</option>
+<option value="corner-left">Góc nhỏ trên bên trái</option>
+</select>
+</div>
+<button type="button" id="scan_charts">Quét và dựng lá số</button>
+<details hidden>
+<summary>Trích ảnh hoặc chèn ảnh có sẵn</summary>
+<label for="chart-image">Ảnh lá số tiếng Việt đã duyệt (tổng tối đa 5 MB)</label>
+<input id="chart-image" type="file" accept="image/png,image/jpeg" multiple>
+<label><input id="chart-auto" type="checkbox"> Tự dò đoạn có lá số Tử Vi 12 cung</label>
+<small>Nếu có nhiều lá số, đặt tên ảnh tiếng Việt bắt đầu bằng 01, 02… theo số ảnh gốc rồi chọn cùng lúc.</small>
+<div id="chart-manual">
+<label for="chart-window">Bắt đầu (giây)</label>
+<input id="chart-window" type="number" min="0" step="0.001" value="0">
+<label for="chart-end">Kết thúc (giây)</label>
+<input id="chart-end" type="number" min="0" step="0.001" placeholder="Đến hết video">
+</div>
+</details>
+</fieldset>
+<button id="start" disabled>Bắt đầu</button>
+<button id="stop" hidden>Dừng sau video này</button>
+<button id="stopNow" hidden>Dừng ngay</button>
+<p><small>MP4, ba bản phụ đề và nguon.txt lưu trong Ket-qua. Chọn video ở phần 2 để xem đúng thư mục hoặc tải xuống.</small></p>
+<p id="queue" aria-live="polite" style="overflow-wrap:anywhere"></p>
+<p id="queue-folders" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+<pre id="queue-errors" hidden></pre>
+<details hidden>
+<summary>Dùng phụ đề đã có hoặc video trên máy</summary>
+<label for="folder">Thư mục phụ đề trong Ket-qua</label>
+<select id="folder"><option value="">Video mới</option></select>
+<label for="local-source">Đường dẫn file trên máy hoặc link video gốc</label>
+<input type="text" id="local-source" placeholder="Có thể để trống nếu thư mục đã lưu link gốc">
+<button id="create">Mở công việc</button>
+</details>
+</section>
+<section>
+<h2>2. Làm tiếp công việc</h2>
+<select id="jobs" aria-label="Công việc"></select>
+<div id="resume-picker" hidden>
+<button id="select-all" type="button">Chọn tất cả</button>
+<button id="clear-selection" type="button">Bỏ chọn</button>
+<button id="delete-jobs" type="button" hidden disabled>Xóa việc đã chọn</button>
+<div id="resume-choices"></div>
+</div>
+<h3 id="progressJob" aria-live="polite"></h3>
+<p id="topic"></p>
+<p id="progressText" aria-live="polite"></p>
+<progress id="progress" max="1" value="0"></progress>
+<div>
+<button id="resume" disabled>Làm tiếp</button>
+</div>
+<p id="uncertain"></p>
+<p><a id="download" hidden>Tải video MP4</a></p>
+<small id="path"></small>
+<pre id="log"></pre>
+</section>
+<section id="redo-panel">
+<details class="panel-fold"><summary><h2 style="display:inline">3. Làm lại video trong playlist (Ket-qua)</h2></summary>
+<p><small>Chọn từng video hoặc cả playlist đã làm để làm lại hình ảnh lá số, dịch hoặc lồng tiếng. Phần không chọn sẽ được giữ lại nguyên bản.</small></p>
+<label for="redo-playlist">Chọn playlist</label>
+<div style="display:flex;gap:8px;align-items:center">
+<select id="redo-playlist"><option value="">Đang tải danh sách playlist…</option></select>
+<button id="redo-refresh" type="button" style="margin:0;white-space:nowrap">Tải lại</button>
+</div>
+<div style="margin-top:10px">
+<button id="redo-all" type="button">Chọn cả playlist</button>
+<button id="redo-none" type="button">Bỏ chọn</button>
+</div>
+<div id="redo-videos" style="max-height:220px;overflow:auto;margin-top:8px;padding:8px;border:1px solid #324057;border-radius:8px"></div>
+<div style="margin-top:12px">
+<label><input type="checkbox" id="redo-charts" style="width:auto"> Làm lại hình ảnh lá số tiếng Việt (áp dụng cả playlist)</label>
+<label><input type="checkbox" id="redo-translate" style="width:auto"> Làm lại phần dịch (áp dụng cả playlist)</label>
+<label><input type="checkbox" id="redo-dub" style="width:auto"> Làm lại lồng tiếng (áp dụng cả playlist)</label>
+<label><input type="checkbox" id="redo-youtube" style="width:auto" checked> Tự xóa video cũ trên playlist YouTube và đăng video mới</label>
+</div>
+<div id="redo-chart-opts" hidden style="margin-top:8px;padding:10px;border:1px solid #324057;border-radius:8px">
+<label for="redo-chart-provider">Dịch ảnh lá số</label>
+<select id="redo-chart-provider">
+<option value="codex" selected>ChatGPT đọc và dịch ảnh lá số (hết phiên thì chuyển Gemini)</option>
+<option value="gemini">Gemini đọc và dịch ảnh lá số</option>
+</select>
+<label for="redo-chart-layout">Kiểu chèn lá số</label>
+<select id="redo-chart-layout">
+<option value="full">Toàn màn hình</option>
+<option value="replace">Đè đúng vị trí lá số gốc</option>
+<option value="corner">Góc nhỏ trên bên phải</option>
+<option value="corner-left">Góc nhỏ trên bên trái</option>
+</select>
+</div>
+<label for="redo-voice">Giọng lồng tiếng khi xuất lại</label>
+<select id="redo-voice"><option value="">Đang tải danh sách giọng…</option></select>
+<button id="redo-start" type="button">Bắt đầu làm lại</button>
+</details>
+</section>
+<section id="file-panel" hidden>
+<details class="panel-fold"><summary><h2 style="display:inline">4. Dịch PDF, Word và MP3</h2></summary>
+<label for="file-input">Chọn một hoặc nhiều tệp trên máy</label>
+<input id="file-input" type="file" accept=".pdf,.doc,.docx,.mp3" multiple>
+<p><small>App tự nhận diện chữ giản thể, phồn thể và giọng Quan thoại hoặc Đài ngữ. Nếu MP3 chưa xác minh được, app báo riêng tệp đó rồi chuyển sang tệp kế tiếp.</small></p>
+<label for="file-mode">Cách xử lý</label>
+<select id="file-mode">
+  <option value="extract">Chỉ lấy chữ tiếng Trung</option>
+  <option value="chatlocal">Dịch sang tiếng Việt bằng Chatlocal</option>
+  <option value="offline">Dịch sang tiếng Việt trên máy bằng Ollama</option>
+</select>
+<p><small>MP3 được nhận dạng trên máy. Chọn Chatlocal nếu muốn gửi bản chữ tới ChatGPT để dịch. Khi chạy lại cùng tệp và cùng chế độ, app dùng lại phần đã lưu.</small></p>
+<button id="file-start" disabled>Xử lý các tệp</button>
+<p id="file-state" aria-live="polite"></p>
+<div id="file-results"></div>
+<pre id="file-log"></pre>
+</details>
+</section>
+<p id="connection" role="status"></p>
+<p id="error" role="alert"></p>
+</main>
+<dialog id="ask" style="max-width:420px;border-radius:10px;padding:18px">
+<p id="ask-text" style="margin:0 0 14px"></p>
+<button id="ask-yes">Đồng ý</button> <button id="ask-no">Huỷ</button>
+</dialog>
+<script>
+// The VideoLingo app's web view does not show window.confirm(), which then returns false
+// without asking: every button guarded by confirm() silently did nothing. Ask in the page.
+function askConfirm(message) {
+  return new Promise(resolve => {
+    const dialog = document.getElementById("ask");
+    document.getElementById("ask-text").textContent = message;
+    const done = answer => { dialog.close(); resolve(answer); };
+    document.getElementById("ask-yes").onclick = () => done(true);
+    document.getElementById("ask-no").onclick = () => done(false);
+    dialog.oncancel = () => resolve(false);
+    dialog.showModal();
+  });
+}
+const $ = id => document.getElementById(id);
+let selected = localStorage.getItem("video-demo-job") || "", posting = false;
+const picked = new Set();
+let supportsResumeMany = false, jobChoices = "", busy = false, unfinishedJobs = [];
+let displayedJob = "";
+let filePosting = false;
+let backupPosting = false, backupNames = {};
+async function saveBackup(remove) {
+  if(backupPosting) return;
+  backupPosting = true;
+  $("backup-save").disabled = $("backup-clear").disabled = $("backup-rename").disabled = true;
+  $("backup-result").textContent = "";
+  try {
+    const response = await fetch("/backup-api", {
+      method:"POST", headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify(remove && remove.rename ? remove : remove ? {remove} : {
+        key:$("backup-key").value, name:$("backup-name").value
+      })
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    if(!remove) $("backup-key").value = $("backup-name").value = "";
+    $("backup-result").textContent = remove && remove.rename ? "Đã đổi tên phiên." : remove ? "Đã xóa phiên dự phòng." : "Đã thêm phiên dự phòng.";
+  } catch(error) {
+    $("backup-result").textContent = error.message;
+  } finally {
+    backupPosting = false;
+    refresh().catch(showConnectionError);
+  }
+}
+$("backup-form").onsubmit = event => {
+  event.preventDefault();
+  saveBackup();
+};
+let geminiPosting = false, supportsGeminiKeys = false, geminiNames = {};
+async function saveGemini(remove) {
+  if(geminiPosting || !supportsGeminiKeys) return;
+  geminiPosting = true;
+  $("gemini-save").disabled = $("gemini-clear").disabled = $("gemini-rename").disabled = true;
+  $("gemini-result").textContent = "";
+  try {
+    const response = await fetch("/backup-api", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify(remove && remove.gemini_rename ? remove : remove ? {gemini_remove:remove} : {
+        gemini_add:$("gemini-key").value, name:$("gemini-name").value
+      })
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error || "Không lưu được key Gemini.");
+    if(!remove) $("gemini-key").value = $("gemini-name").value = "";
+    $("gemini-result").textContent = remove && remove.gemini_rename ? "Đã cập nhật mail key Gemini." : remove ? "Đã xóa key Gemini." : "Đã lưu key Gemini.";
+  } catch(error) {
+    $("gemini-result").textContent = error.message;
+  } finally {
+    geminiPosting = false;
+    refresh().catch(showConnectionError);
+  }
+}
+$("gemini-form").onsubmit = event => {
+  event.preventDefault();
+  saveGemini();
+};
+$("gemini-rename").onclick = () => {
+  const id = $("gemini-list").value;
+  if(!id) return;
+  const current = (geminiNames[id] || "");
+  const name = prompt("Tài khoản mail cho key Gemini này (để trống để xóa tên):", current);
+  if(name !== null) saveGemini({gemini_rename:id, name});
+};
+$("gemini-clear").onclick = () => {
+  if($("gemini-list").value) saveGemini($("gemini-list").value);
+};
+$("backup-rename").onclick = () => {
+  const id = $("backup-list").value;
+  if(!id) return;
+  const current = (backupNames[id] || "");
+  const name = prompt("Tên tài khoản cho phiên này (để trống để dùng email trong token):", current);
+  if(name !== null) saveBackup({rename:id, name});
+};
+$("backup-clear").onclick = () => {
+  if($("backup-list").value) saveBackup($("backup-list").value);
+};
+function updateFileButton() {
+  const count = $("file-input").files.length;
+  $("file-start").disabled = busy || posting || filePosting || !count;
+  $("file-start").textContent = count ? "Xử lý " + count + " tệp" : "Xử lý các tệp";
+}
+$("file-input").onchange = updateFileButton;
+$("file-start").onclick = async () => {
+  const files = [...$("file-input").files];
+  if(!files.length || busy || posting || filePosting) return;
+  if(files.length > 20) {
+    showError(new Error("Chọn tối đa 20 tệp mỗi lượt."));
+    return;
+  }
+  filePosting = true;
+  updateFileButton();
+  $("error").textContent = "";
+  $("file-state").textContent = "Đang gửi " + files.length + " tệp lên ứng dụng trên máy…";
+  try {
+    const manifest = JSON.stringify(files.map(file => ({name:file.name, size:file.size})));
+    const response = await fetch("/file", {
+      method:"POST", headers:{"X-Demo-Token":"__TOKEN__", "X-File-Mode":$("file-mode").value},
+      body:new Blob([manifest + "\n", ...files])
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+  } catch(error) { showError(error); }
+  finally { filePosting = false; refresh().catch(showConnectionError); }
+};
+function updateResume() {
+  $("delete-jobs").disabled = busy || posting || !picked.size;
+  $("resume").disabled = busy || (supportsResumeMany ? !picked.size : !$("jobs").value);
+  $("resume").textContent = supportsResumeMany && picked.size ? "Làm tiếp " + picked.size + " việc đã chọn" : "Làm tiếp";
+}
+function options(control, entries) {
+  const value = control.value;
+  control.replaceChildren(...entries.map(([id, label]) => new Option(label, id)));
+  if(entries.some(([id]) => id === value)) control.value = value;
+}
+const REVIEW_LABELS = {claude:"Claude", codex:"ChatGPT", gemini:"Gemini"};
+let reviewReady = false;
+function reviewForm() {
+  const plans = {};
+  for(const name of Object.keys(REVIEW_LABELS)) plans[name] = $("plan-" + name).checked;
+  return {plans, engine: $("review-engine").value};
+}
+function reviewOptions(settings) {
+  const select = $("review-engine");
+  const chosen = settings.engine;
+  select.replaceChildren(...Object.keys(REVIEW_LABELS).filter(name => settings.plans[name])
+    .map(name => new Option(REVIEW_LABELS[name], name)));
+  if(settings.plans[chosen]) select.value = chosen;
+  $("review-note").textContent = select.options.length ? "Mặc định Claude. Nếu dịch vụ chính lỗi, tự chuyển sang dịch vụ còn lại bạn đã tick."
+    : "Chưa tick gói nào: bước rà lại sẽ được bỏ qua.";
+}
+async function saveReview() {
+  const form = reviewForm();
+  if(!form.plans[form.engine]) form.engine = Object.keys(REVIEW_LABELS).find(name => form.plans[name]) || "claude";
+  const response = await fetch("/review-settings", {method:"POST",
+    headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"}, body:JSON.stringify(form)});
+  if(response.ok) reviewOptions(await response.json());
+}
+function showReview(settings) {
+  if(reviewReady || !settings) return;
+  reviewReady = true;
+  for(const name of Object.keys(REVIEW_LABELS)) {
+    $("plan-" + name).checked = settings.plans[name];
+    $("plan-" + name).onchange = saveReview;
+  }
+  reviewOptions(settings);
+  $("review-engine").onchange = saveReview;
+}
+async function refresh() {
+  const response = await fetch("/state");
+  if(!response.ok) throw new Error("Không đọc được trạng thái demo.");
+  const state = await response.json();
+  $("chart-layout-control").hidden = state.supportsChartLayouts !== true;
+  showReview(state.reviewSettings);
+  const banner = $("setup-banner");
+  const missing = state.setupMissing || [];
+  banner.hidden = !missing.length;
+  banner.textContent = missing.length ? "Trước khi chạy, bạn cần tự nhập: " + missing.join("; ") + "." : "";
+  $("connection").textContent = "";
+  const sessions = state.backupSessions || [];
+  options($("backup-list"), sessions.map((session, index) => {
+    const status = session.state === "waiting" ? "Thử lại từ " + new Date(session.until * 1000).toLocaleString("vi-VN")
+      : session.state === "expired" ? "Cần token mới" : "Có thể thử";
+    backupNames[session.id] = session.name || "";
+    return [session.id, "Phiên " + (index + 1) + (session.name ? " · " + session.name : "") + " · " + status];
+  }));
+  $("backup-status").textContent = sessions.length ? "Đã lưu " + sessions.length + " phiên dự phòng." : "Chưa cài phiên dự phòng.";
+  supportsGeminiKeys = Array.isArray(state.geminiKeys);
+  const geminiKeys = supportsGeminiKeys ? state.geminiKeys : [];
+  options($("gemini-list"), geminiKeys.map((entry, index) => {
+    const status = entry.state === "waiting" ? "Thử lại từ " + new Date(entry.until * 1000).toLocaleString("vi-VN")
+      : entry.state === "expired" ? "Cần đổi token khác" : "Có thể thử";
+    geminiNames[entry.id] = entry.name || "";
+    return [entry.id, "Key " + (index + 1) + (entry.name ? " · " + entry.name : "") + " …" + entry.tail + " · " + status];
+  }));
+  $("gemini-status").textContent = !supportsGeminiKeys ? "Mở lại VideoLingo để dùng danh sách key Gemini."
+    : geminiKeys.length ? "Đã lưu " + geminiKeys.length + " key Gemini." : "Chưa cài key Gemini.";
+  $("gemini-save").disabled = geminiPosting || !supportsGeminiKeys;
+  $("gemini-clear").disabled = $("gemini-rename").disabled = geminiPosting || !geminiKeys.length;
+  const backupLocked = state.busy && !state.supportsLiveBackup;
+  $("backup-save").disabled = backupPosting || backupLocked;
+  $("backup-clear").disabled = $("backup-rename").disabled = backupPosting || backupLocked || !sessions.length;
+  options($("folder"), [["", "Tạo phụ đề từ video mới"], ...state.folders.map(name => [name, name])]);
+  unfinishedJobs = state.jobs.filter(job => !job.video);
+  supportsResumeMany = state.supportsResumeMany === true;
+  $("resume-picker").hidden = !supportsResumeMany;
+  $("delete-jobs").hidden = state.supportsDeleteJobs !== true;
+  const choices = JSON.stringify(unfinishedJobs.map(({id, name}) => [id, name]));
+  if(choices !== jobChoices) {
+    jobChoices = choices;
+    for(const id of picked) if(!unfinishedJobs.some(job => job.id === id)) picked.delete(id);
+    $("resume-choices").replaceChildren(...unfinishedJobs.map(({id, name}) => {
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = id;
+      checkbox.checked = picked.has(id);
+      checkbox.onchange = () => {
+        if(checkbox.checked) picked.add(id);
+        else picked.delete(id);
+        updateResume();
+      };
+      label.append(checkbox, " " + name);
+      return label;
+    }));
+  }
+  options($("jobs"), unfinishedJobs.map(job => [job.id, job.name]));
+  const queue = state.queue;
+  if(!state.busy || queue?.phase !== "Đang xử lý") delete $("stop").dataset.requested;
+  $("queue").textContent = queue
+    ? (!state.busy && queue.current ? "Hàng đợi đã dừng" : queue.phase) + " · " +
+      queue.finished + " / " + queue.total + " video" +
+      (queue.skipped ? " · " + queue.skipped + " video đã có MP4" : "") +
+      (queue.current ? " · " + queue.current : "")
+    : "";
+  if(queue?.charts?.total) {
+    $("queue").textContent += " · Lá số: " + queue.charts.checked + "/" + queue.charts.total + " video đã quét" +
+      (queue.charts.images ? " · " + queue.charts.images + " ảnh tiếng Việt" : "") +
+      (queue.charts.failed ? " · " + queue.charts.failed + " video lỗi khi dựng lá số" : "");
+  }
+  if(state.waitingForSession && !state.busy) {
+    $("queue").textContent += " · Có video chờ tự chạy lại khi có phiên ChatGPT khả dụng.";
+  }
+  $("queue-folders").textContent = (queue?.folders || []).map(folder => "Ket-qua/" + folder).join("\n");
+  $("queue-errors").hidden = !queue?.errors.length;
+  $("queue-errors").textContent = queue?.errors.join("\n") || "";
+  const chosen = unfinishedJobs.find(job => job.id === selected) || unfinishedJobs[0];
+  if(chosen) $("jobs").value = chosen.id;
+  const active = unfinishedJobs.find(job => job.id === state.activeJob);
+  const videoBusy = state.busy && state.file?.phase !== "running";
+  const job = videoBusy ? active : chosen;
+  const title = videoBusy ? "Đang chạy · " + (active?.name || queue?.current || "Đang chuẩn bị video…")
+    : chosen?.name || "";
+  if($("progressJob").textContent !== title) $("progressJob").textContent = title;
+  busy = state.busy || posting || filePosting;
+  $("start").disabled = busy || !$("voice").value;
+  $("scan_charts").disabled = busy;
+  $("stop").hidden = !state.supportsStop || !videoBusy || queue?.phase !== "Đang xử lý";
+  $("stop").disabled = posting || $("stop").dataset.requested === "1";
+  if($("stop").dataset.requested === "1") $("stop").textContent = "Đang dừng sau video này…";
+  if(!state.busy) { delete $("stopNow").dataset.requested; $("stopNow").textContent = "Dừng ngay"; }
+  $("stopNow").hidden = !state.supportsStopNow;
+  $("stopNow").disabled = !videoBusy || posting || $("stopNow").dataset.requested === "1";
+  $("stopNow").title = videoBusy ? "Dừng ngay video đang làm và cả hàng đợi" : "Chưa có video nào đang chạy";
+  if($("stopNow").dataset.requested === "1") $("stopNow").textContent = "Đang dừng ngay…";
+  $("create").disabled = busy;
+  updateResume();
+  $("progressText").textContent = job ? (job.stage ? job.stage + " · " + job.percent + "% cả video · " : "") +
+      job.done + " / " + job.total + " câu đã dịch" +
+      (job.dubbed || job.stage === "Lồng tiếng" ? " · " + (job.dubbed || 0) + " / " + job.total + " câu đã lồng" : "") +
+      (job.voice ? " · " + job.voice : "") : videoBusy ? "Đang chờ tiến trình của video…" : "Chưa có công việc.";
+  $("topic").textContent = job?.profile ? "Chủ đề · " + job.profile.area +
+    (job.profile.school ? " · " + job.profile.school : job.profile.area === "Tử Vi Đẩu Số" ? " · Chưa xác định trường phái" : "") : "";
+  $("progress").max = job?.stage ? 100 : job?.total || 1;
+  $("progress").value = job?.stage ? job.percent : job?.done || 0;
+  $("uncertain").textContent = "";
+  $("path").textContent = job ? (job.exported ? "Thư mục kết quả · " : "Thư mục lưu tiến độ · ") + job.path : "";
+  $("download").hidden = !job?.video;
+  if(job?.video) $("download").href = "/video/" + job.id;
+  const log = $("log");
+  const text = job?.log || "";
+  if(log.textContent !== text) {
+    const follow = job?.id !== displayedJob || log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+    log.textContent = text;
+    if(follow) log.scrollTop = log.scrollHeight;
+  }
+  displayedJob = job?.id || "";
+  $("file-panel").hidden = $("file-jump").hidden = !state.supportsFiles;
+  updateFileButton();
+  if(!filePosting) {
+    const file = state.file;
+    const labels = {waiting:"Chờ", running:"Đang xử lý", done:"Đã xong", failed:"Lỗi", interrupted:"Đã gián đoạn"};
+    const items = file?.items || [];
+    const finished = items.filter(item => ["done", "failed"].includes(item.phase)).length;
+    const active = items[file?.active];
+    $("file-state").textContent = file
+      ? (file.phase === "failed" ? "Đã hết hàng đợi, có tệp lỗi" : labels[file.phase])
+        + " · " + finished + "/" + items.length + " tệp"
+        + (file.phase === "running" && active ? " · " + active.name : "")
+      : state.busy ? "Đang xử lý video. Có thể chọn tệp trước." : "";
+    const log = $("file-log");
+    const text = file?.log || "";
+    if(log.textContent !== text) {
+      log.textContent = text;
+      log.scrollTop = log.scrollHeight;
+    }
+    const results = $("file-results");
+    const snapshot = JSON.stringify(items);
+    if(results.dataset.files !== snapshot) {
+      results.dataset.files = snapshot;
+      results.replaceChildren(...items.map((item, index) => {
+        const row = document.createElement("div");
+        const title = document.createElement("p");
+        title.textContent = item.name + " · " + labels[item.phase];
+        row.append(title);
+        const note = document.createElement("small");
+        note.textContent = [...(item.language || []), item.error, item.output].filter(Boolean).join(" · ");
+        row.append(note);
+        for(const name of item.files || []) {
+          const link = document.createElement("a");
+          link.href = "/file-result/" + index + "/" + name;
+          link.textContent = "Tải " + name;
+          link.style.display = "block";
+          row.append(link);
+        }
+        return row;
+      }));
+    }
+  }
+}
+$("select-all").onclick = () => {
+  for(const checkbox of $("resume-choices").querySelectorAll("input")) {
+    checkbox.checked = true;
+    picked.add(checkbox.value);
+  }
+  updateResume();
+};
+$("clear-selection").onclick = () => {
+  picked.clear();
+  for(const checkbox of $("resume-choices").querySelectorAll("input")) checkbox.checked = false;
+  updateResume();
+};
+$("jobs").onchange = () => {
+  selected = $("jobs").value;
+  localStorage.setItem("video-demo-job", selected);
+  refresh().catch(showConnectionError);
+};
+function showConnectionError() { $("connection").textContent = "Mất kết nối với giao diện. Đang thử kết nối lại…"; }
+function showError(error) { $("error").textContent = error.message; }
+let voiceList = [];
+const perLink = new Map();
+function sourceLinks() {
+  return [...new Set($("source").value.split(/\s+/).filter(link => /^https?:\/\//.test(link)))];
+}
+const GROUP = "__group__";
+function isListLink(url) {
+  return /youtube\.com\/playlist\?.*list=|space\.bilibili\.com\/\d+\/(lists|channel\/(collectiondetail|seriesdetail)|favlist)|bilibili\.com\/(medialist|list)\//.test(url);
+}
+function groupMode() { return $("list-name").value.trim() !== ""; }
+function choiceKey(url) { return groupMode() && !isListLink(url) ? GROUP : url; }
+let folderGroups = [];
+const orderKeys = [];
+function moveKey(key, delta) {
+  const visible = currentKeys();
+  const at = visible.indexOf(key), to = at + delta;
+  if(at < 0 || to < 0 || to >= visible.length) return;
+  [visible[at], visible[to]] = [visible[to], visible[at]];
+  orderKeys.splice(0, orderKeys.length, ...visible, ...orderKeys.filter(k => !visible.includes(k)));
+  renderPerLink();
+}
+function buildRow(key, label, withQuality = true) {
+  const saved = perLink.get(key) || {};
+  const row = document.createElement("div");
+  row.style.cssText = "margin:8px 0;padding:8px;border:1px solid #2a3244;border-radius:6px";
+  const head = document.createElement("div");
+  head.style.cssText = "display:flex;gap:6px;align-items:flex-start";
+  const name = document.createElement("div");
+  name.style.cssText = "overflow-wrap:anywhere;font-size:13px;flex:1";
+  name.textContent = label;
+  const up = document.createElement("button"), down = document.createElement("button");
+  up.type = down.type = "button"; up.textContent = "▲"; down.textContent = "▼";
+  up.title = "Chạy sớm hơn"; down.title = "Chạy muộn hơn";
+  up.onclick = () => moveKey(key, -1); down.onclick = () => moveKey(key, 1);
+  head.append(name, up, down);
+  const voice = document.createElement("select");
+  voice.append(...voiceList.map(item => new Option("Giọng: " + item[1], item[0])),
+               new Option("Không lồng tiếng, chỉ dịch (video gốc có phụ đề Việt)", "__khong-long-tieng__"));
+  voice.value = saved.voice || (voiceList.some(item => item[0] === "Adam") ? "Adam" : voiceList[0][0]);
+  voice.onchange = () => perLink.set(key, {...perLink.get(key), voice:voice.value});
+  row.append(head, voice);
+  if(withQuality) {
+    const quality = document.createElement("select");
+    quality.append(new Option("Chất lượng video: như cũ", ""), new Option("360p", "360"), new Option("480p", "480"),
+                   new Option("720p", "720"), new Option("1080p", "1080"), new Option("Tốt nhất (mặc định)", "best"));
+    quality.value = saved.quality || "best";
+    quality.onchange = () => perLink.set(key, {...perLink.get(key), quality:quality.value});
+    row.append(quality);
+  }
+  return row;
+}
+function entryList() {
+  const links = sourceLinks();
+  const entries = [];
+  const loose = links.filter(link => choiceKey(link) === GROUP);
+  if (loose.length) entries.push({key:GROUP, make:() => buildRow(GROUP, "Cả playlist \"" + $("list-name").value.trim() + "\" (" + loose.length + " link lẻ)")});
+  links.forEach((link, index) => { if (choiceKey(link) !== GROUP) entries.push({key:link, make:() => buildRow(link, (index + 1) + ". " + link)}); });
+  folderGroups.forEach(g => entries.push({key:"F:" + g.folder, make:() => buildRow("F:" + g.folder, "Folder → playlist \"" + g.name + "\" (" + g.count + " video)", false)}));
+  entries.forEach(entry => { if(!orderKeys.includes(entry.key)) orderKeys.push(entry.key); });
+  return entries.sort((a, b) => orderKeys.indexOf(a.key) - orderKeys.indexOf(b.key));
+}
+function currentKeys() { return entryList().map(entry => entry.key); }
+function renderPerLink() {
+  const entries = entryList();
+  $("per-link").hidden = !entries.length || !voiceList.length;
+  $("per-link-rows").replaceChildren(...entries.map(entry => entry.make()));
+}
+$("source").addEventListener("input", renderPerLink);
+$("list-name").addEventListener("input", renderPerLink);
+function perLinkChoices() {
+  return sourceLinks().map(url => {
+    const saved = perLink.get(choiceKey(url)) || {};
+    return {url, voice:saved.voice || (voiceList.some(item => item[0] === "Adam") ? "Adam" : $("voice").value), engine:$("engine").value, quality:saved.quality || "best"};
+  });
+}
+function startOrder() {
+  const looseLinks = sourceLinks().filter(link => choiceKey(link) === GROUP);
+  return currentKeys().flatMap(key => key === GROUP ? looseLinks.map(url => ({kind:"link", url}))
+    : key.startsWith("F:") ? [{kind:"folder", folder:key.slice(2)}] : [{kind:"link", url:key}]);
+}
+async function loadVoices() {
+  const response = await fetch("/voices");
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.error);
+  options($("voice"), data.voices.map(voice => [voice.id, [voice.name, voice.description].filter(Boolean).join(" · ")]));
+  if(data.voices.some(voice => voice.id === "Adam")) $("voice").value = "Adam";
+  voiceList = data.voices.map(voice => [voice.id, [voice.name, voice.description].filter(Boolean).join(" · ")]);
+  const updateVoiceSummary = () => {
+    const opt = $("voice").selectedOptions[0];
+    $("voice-summary").textContent = opt ? "· " + opt.textContent : "";
+  };
+  $("voice").addEventListener("change", updateVoiceSummary);
+  updateVoiceSummary();
+  const redoVoice = $("redo-voice");
+  if(redoVoice) {
+    options(redoVoice, [...voiceList, ["__khong-long-tieng__", "Không lồng tiếng, chỉ dịch (video gốc có phụ đề Việt)"]]);
+    if(data.voices.some(voice => voice.id === "Adam")) redoVoice.value = "Adam";
+  }
+  renderPerLink();
+  await refresh();
+}
+loadVoices().catch(showError);
+async function folderPost(url, body) {
+  const response = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"}, body:JSON.stringify(body)});
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.error);
+  return data;
+}
+$("local-folder").addEventListener("change", async () => {
+  try {
+    folderGroups = $("local-folder").value.trim() ? (await folderPost("/pick-folder", {paths:$("local-folder").value})).groups : [];
+    $("folder-note").textContent = "";
+  } catch(error) { folderGroups = []; if($("local-folder").value.trim()) showError(error); }
+  renderPerLink();
+});
+function folderSummary(data) {
+  return data.groups.length + " playlist, " + data.total + " video: " + data.groups.slice(0, 8).map(g => g.name + " (" + g.count + ")").join(", ") + (data.groups.length > 8 ? "…" : "");
+}
+$("pick-folder").onclick = async () => {
+  $("error").textContent = "";
+  $("folder-note").textContent = "Đang mở hộp chọn folder…";
+  try {
+    const picked = await folderPost("/pick-folder", {pick:true});
+    $("local-folder").value = [$("local-folder").value.trim(), picked.paths].filter(Boolean).join("\n");
+    const scanned = await folderPost("/pick-folder", {paths:$("local-folder").value});
+    $("folder-note").textContent = folderSummary(scanned);
+    folderGroups = scanned.groups;
+    renderPerLink();
+  } catch(error) { $("folder-note").textContent = ""; showError(error); }
+};
+$("chart-auto").onchange = () => { $("chart-manual").hidden = $("chart-auto").checked; };
+const chartLayout = $("chart-layout");
+const previousLayout = localStorage.getItem("video-chart-layout");
+if (["full", "replace", "corner", "corner-left"].includes(previousLayout)) chartLayout.value = previousLayout;
+chartLayout.onchange = () => localStorage.setItem("video-chart-layout", chartLayout.value);
+function updateChartButton() {
+  $("scan_charts").textContent = $("chart-provider").value ? "Quét và dựng lá số" : "Dò và trích ảnh gốc";
+}
+$("chart-provider").onchange = updateChartButton;
+updateChartButton();
+for (const action of ["start", "scan_charts", "create", "resume"]) {
+  $(action).onclick = async () => {
+    if(posting) return;
+    posting = true;
+    $("error").textContent = "";
+    try {
+      const fromLink = action === "start" || action === "scan_charts";
+      const images = action === "start" ? [...$("chart-image").files].sort((a, b) =>
+        a.name.localeCompare(b.name, "vi", {numeric:true})) : [];
+      const provider = action === "create" ? "" : $("chart-provider").value;
+      const chartsOnly = action === "scan_charts" && Boolean(provider);
+      const useSources = action === "start" || chartsOnly;
+      const layout = $("chart-layout-control").hidden ? "full" : chartLayout.value;
+      let chart = provider ? {provider, layout} : undefined;
+      if(provider && images.length)
+        throw new Error("Bỏ ảnh đã chọn để dịch lá số tự động, hoặc tắt dịch tự động để dùng ảnh có sẵn.");
+      if(action === "start" && !provider && $("chart-auto").checked && !images.length)
+        throw new Error("Chọn ảnh lá số tiếng Việt để dùng chế độ tự dò.");
+      if(images.length || (action === "scan_charts" && !chartsOnly)) {
+        const links = sourceLinks();
+        if(links.length !== 1 || isListLink(links[0]) || $("local-folder").value.trim() || groupMode())
+          throw new Error("Trích riêng hoặc chèn ảnh có sẵn cần một link video, không kèm playlist hay folder.");
+      }
+      if(images.length) {
+        if(layout === "replace" && !$("chart-auto").checked)
+          throw new Error("Chọn tự dò vị trí lá số, hoặc chọn kiểu toàn màn hình hay góc nhỏ.");
+        if(images.length > 20 || images.reduce((total, image) => total + image.size, 0) > 5 * 1024 * 1024)
+          throw new Error("Chọn tối đa 20 ảnh, tổng dung lượng tối đa 5 MB.");
+        const encoded = await Promise.all(images.map(image => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(",")[1]);
+          reader.onerror = () => reject(new Error("Không đọc được ảnh lá số."));
+          reader.readAsDataURL(image);
+        })));
+        chart = {images:encoded, layout, auto:$("chart-auto").checked, start:$("chart-window").value, end:$("chart-end").value};
+      }
+      const response = await fetch("/action", {
+        method:"POST", headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+        body:JSON.stringify({chart, charts_only:chartsOnly, chart_provider:$("chart-provider").value,
+                             action:images.length ? "start_chart" : chartsOnly ? "start" : action === "resume" && supportsResumeMany ? "resume_many" : action,
+                             ids:[...picked],id:$("jobs").value,folder:useSources ? "" : $("folder").value,
+                             source:fromLink ? $("source").value : $("local-source").value,
+                             voice:$("voice").value || null, engine:$("engine").value,
+                             links:fromLink ? perLinkChoices() : undefined,
+                             folder_path:useSources ? $("local-folder").value.trim() : undefined,
+                             group_voices:useSources ? Object.fromEntries(folderGroups.map(g => [g.folder, (perLink.get("F:" + g.folder) || {}).voice || ""])) : undefined,
+                             order:useSources ? startOrder() : undefined,
+                             playlist_name:action === "create" ? "" : $("list-name").value})
+      });
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error);
+      if(chart) {
+        $("chart-image").value = "";
+        $("chart-auto").checked = false;
+        $("chart-auto").onchange();
+      }
+      if(data.id) {
+        selected = data.id;
+        localStorage.setItem("video-demo-job", selected);
+      } else if(data.queued) {
+        if(action === "resume") $("clear-selection").click();
+        selected = "";
+        localStorage.removeItem("video-demo-job");
+      }
+    } catch(error) { showError(error); }
+    finally { posting = false; refresh().catch(showConnectionError); }
+  };
+}
+$("delete-jobs").onclick = async () => {
+  if(busy || posting || !picked.size) return;
+  const ids = [...picked];
+  if(!await askConfirm("Xóa " + ids.length + " việc đã chọn và dữ liệu làm dở của chúng? Video và phụ đề đã xuất trong Ket-qua vẫn được giữ.")) return;
+  posting = true;
+  updateResume();
+  $("error").textContent = "";
+  try {
+    const response = await fetch("/action", {
+      method:"POST", headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify({action:"delete_jobs", ids})
+    });
+    const data = await response.json();
+    for(const id of data.deleted || []) picked.delete(id);
+    if(!response.ok) throw new Error(data.error);
+  } catch(error) { showError(error); }
+  finally { posting = false; refresh().catch(showConnectionError); }
+};
+$("stop").onclick = async () => {
+  if(posting || !await askConfirm("Để video đang làm xong, rồi dừng playlist trước video kế tiếp?")) return;
+  posting = true;
+  try {
+    const response = await fetch("/stop", {
+      method:"POST", headers:{"X-Demo-Token":"__TOKEN__"}
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    $("stop").dataset.requested = "1";
+    $("stop").textContent = "Đang dừng sau video này…";
+  } catch(error) { showError(error); }
+  finally { posting = false; refresh().catch(showConnectionError); }
+};
+$("stopNow").onclick = async () => {
+  if(posting || !await askConfirm("Dừng ngay video đang làm và cả hàng đợi? Tiến độ đã lưu được giữ lại để làm tiếp sau.")) return;
+  posting = true;
+  try {
+    const response = await fetch("/stop-now", {
+      method:"POST", headers:{"X-Demo-Token":"__TOKEN__"}
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    $("stopNow").dataset.requested = "1";
+    $("stopNow").textContent = "Đang dừng ngay…";
+  } catch(error) { showError(error); }
+  finally { posting = false; refresh().catch(showConnectionError); }
+};
+
+async function ytCall(body){
+  const r = await fetch("/youtube",{method:"POST",headers:{"X-Demo-Token":"__TOKEN__"},body:JSON.stringify(body)});
+  const d = await r.json(); if(!r.ok) throw new Error(d.error); return d;
+}
+function ytShow(d){
+  $("yt-client").hidden = d.client; $("yt-main").hidden = !d.client;
+  $("yt-state").innerHTML = "";
+  const t = document.createElement("small");
+  t.textContent = !d.client ? "Chưa có OAuth client." : d.login ? "Đã đăng nhập kênh: " + (d.channel || "…") : "Chưa đăng nhập YouTube.";
+  if(d.message) t.textContent += " " + d.message;
+  $("yt-state").append(t);
+  $("yt-auto").checked = d.auto; $("yt-delete").checked = d.delete; $("yt-privacy").value = d.privacy;
+  $("yt-logout").disabled = !d.login;
+  const acc = $("yt-account"); acc.innerHTML = "";
+  for(const a of d.accounts){ const o = document.createElement("option"); o.value = a.id; o.textContent = a.title; acc.append(o); }
+  acc.value = d.active; acc.disabled = !d.login; $("yt-folder-go").disabled = !d.login;
+  if(document.activeElement !== $("yt-folder")){ const f = $("yt-folder"), cur = f.value; f.innerHTML = "";
+    for(const n of d.folders){ const o = document.createElement("option"); o.value = n; o.textContent = n; f.append(o); } if(cur) f.value = cur; }
+}
+async function ytRefresh(){ try{ ytShow(await (await fetch("/youtube-status")).json()); }catch(e){} }
+$("yt-panel").addEventListener("toggle", () => { if($("yt-panel").open) ytRefresh(); });
+$("yt-save").onclick = async () => { try{ ytShow(await ytCall({action:"client",json:$("yt-json").value})); $("yt-json").value=""; }catch(e){ showError(e); } };
+$("yt-login").onclick = async () => {
+  try{
+    const d = await ytCall({action:"login"});
+    window.open(d.url, "_blank");
+    $("yt-link").innerHTML = "";
+    const a = document.createElement("a"); a.href = d.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Nếu chưa mở trang Google, bấm vào đây để đăng nhập";
+    $("yt-link").append(a);
+    const timer = setInterval(async () => { await ytRefresh(); if((await (await fetch("/youtube-status")).json()).login) clearInterval(timer); }, 3000);
+    setTimeout(() => clearInterval(timer), 300000);
+  }catch(e){ showError(e); }
+};
+$("yt-account").onchange = async () => { try{ ytShow(await ytCall({action:"choose",id:$("yt-account").value})); }catch(e){ showError(e); } };
+$("yt-folder-go").onclick = async () => {
+  if(!$("yt-folder").value || !await askConfirm("Đăng cả playlist này lên kênh đang chọn? Video đã đăng trước đó được bỏ qua.")) return;
+  try{ await ytCall({action:"folder",name:$("yt-folder").value}); $("yt-link").textContent = "Đang đăng nền, xem logs/youtube-upload.log."; }catch(e){ showError(e); }
+};
+$("yt-logout").onclick = async () => { try{ ytShow(await ytCall({action:"logout",id:$("yt-account").value})); }catch(e){ showError(e); } };
+for(const id of ["yt-auto","yt-privacy","yt-delete"]) $(id).onchange = async () => { try{ ytShow(await ytCall({action:"config",auto:$("yt-auto").checked,delete:$("yt-delete").checked,privacy:$("yt-privacy").value})); }catch(e){ showError(e); } };
+refresh().catch(showConnectionError);
+setInterval(() => refresh().catch(showConnectionError), 1600);
+
+$("voiceTest").addEventListener("click", async () => {
+  const voice = $("voice").value;
+  if(!voice) return;
+  $("voiceTest").disabled = true;
+  $("voiceTestNote").textContent = "Đang tạo giọng đọc thử…";
+  try{
+    const response = await fetch("/voice-sample?voice=" + encodeURIComponent(voice) + "&text=" + encodeURIComponent($("voiceText").value.trim()));
+    if(!response.ok) throw new Error((await response.json()).error || "Không đọc thử được.");
+    const url = URL.createObjectURL(await response.blob());
+    const audio = $("voiceAudio");
+    audio.src = url; audio.hidden = false;
+    await audio.play().catch(() => {});
+    $("voiceTestNote").textContent = "";
+  }catch(error){
+    $("voiceTestNote").textContent = error.message;
+  }finally{
+    $("voiceTest").disabled = false;
+  }
+});
+
+let redoPlaylists = [];
+function updateRedoChartOpts() {
+  const anyCharts = $("redo-charts").checked || [...$("redo-videos").querySelectorAll(".redo-v-charts")].some(c => c.checked);
+  $("redo-chart-opts").hidden = !anyCharts;
+}
+function renderRedoVideos() {
+  const folder = $("redo-playlist").value;
+  const pl = redoPlaylists.find(p => p.folder === folder);
+  const box = $("redo-videos");
+  if(!pl) { box.replaceChildren(); updateRedoChartOpts(); return; }
+  const defCharts = $("redo-charts").checked;
+  const defTrans = $("redo-translate").checked;
+  const defDub = $("redo-dub").checked;
+  box.replaceChildren(...pl.videos.map(v => {
+    const row = document.createElement("div");
+    row.className = "redo-v-row";
+    row.style.cssText = "padding:6px 0;border-bottom:1px solid #263144";
+    const label = document.createElement("label");
+    label.style.margin = "0";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.className = "redo-v-pick";
+    cb.value = v.dir;
+    cb.style.width = "auto";
+    const tags = [v.has_mp4 ? "MP4" : "", v.has_srt ? "SRT" : "", v.has_charts ? "Lá số" : ""].filter(Boolean).join(", ");
+    label.append(cb, " " + v.dir + (tags ? " (" + tags + ")" : ""));
+    const opts = document.createElement("div");
+    opts.style.cssText = "display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 0 22px;font-size:13px;color:#b8c9e1";
+    const mkSub = (cls, text, init) => {
+      const l = document.createElement("label");
+      l.style.cssText = "margin:0;display:inline-flex;align-items:center;gap:4px;cursor:pointer";
+      const s = document.createElement("input");
+      s.type = "checkbox";
+      s.className = cls;
+      s.checked = init;
+      s.style.width = "auto";
+      s.onchange = () => {
+        if(s.checked) cb.checked = true;
+        updateRedoChartOpts();
+      };
+      l.append(s, text);
+      return l;
+    };
+    opts.append(
+      mkSub("redo-v-charts", "Lá số", defCharts),
+      mkSub("redo-v-translate", "Dịch", defTrans),
+      mkSub("redo-v-dub", "Lồng tiếng", defDub)
+    );
+    row.append(label, opts);
+    return row;
+  }));
+  updateRedoChartOpts();
+}
+async function loadRedoPlaylists() {
+  try {
+    const r = await fetch("/playlist-videos");
+    if(!r.ok) {
+      options($("redo-playlist"), [["", "Tắt hẳn app VideoLingo rồi mở lại để nạp mục này (HTTP " + r.status + ")"]]);
+      return;
+    }
+    const d = await r.json();
+    redoPlaylists = d.playlists || [];
+    if(!redoPlaylists.length) {
+      options($("redo-playlist"), [["", "Chưa có playlist nào trong Ket-qua"]]);
+    } else {
+      options($("redo-playlist"), redoPlaylists.map(p => [p.folder, p.folder + " (" + p.videos.length + " video)"]));
+    }
+    renderRedoVideos();
+  } catch(e) {
+    options($("redo-playlist"), [["", "Chưa kết nối được danh sách playlist — thử bấm Tải lại"]]);
+  }
+}
+$("redo-playlist").onchange = renderRedoVideos;
+$("redo-refresh").onclick = loadRedoPlaylists;
+$("redo-all").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = true; };
+$("redo-none").onclick = () => { for(const cb of $("redo-videos").querySelectorAll(".redo-v-pick")) cb.checked = false; };
+for(const [globalId, cls] of [["redo-charts", ".redo-v-charts"], ["redo-translate", ".redo-v-translate"], ["redo-dub", ".redo-v-dub"]]) {
+  $(globalId).onchange = () => {
+    const val = $(globalId).checked;
+    for(const cb of $("redo-videos").querySelectorAll(cls)) cb.checked = val;
+    updateRedoChartOpts();
+  };
+}
+$("redo-start").onclick = async () => {
+  if(posting) return;
+  if(busy) { showError(new Error("Đang có video chạy trong hàng đợi nên chưa làm lại được. Đợi xong hoặc bấm Dừng ở phần 2 rồi bấm lại.")); return; }
+  const folder = $("redo-playlist").value;
+  const rows = [...$("redo-videos").querySelectorAll(".redo-v-row")].filter(r => r.querySelector(".redo-v-pick").checked);
+  const items = rows.map(r => ({
+    dir: r.querySelector(".redo-v-pick").value,
+    redo_charts: r.querySelector(".redo-v-charts").checked,
+    redo_translate: r.querySelector(".redo-v-translate").checked,
+    redo_dub: r.querySelector(".redo-v-dub").checked
+  }));
+  const reupload_youtube = $("redo-youtube").checked;
+  if(!folder || !items.length) { showError(new Error("Chọn playlist và ít nhất một video.")); return; }
+  const missing = items.find(it => !it.redo_charts && !it.redo_translate && !it.redo_dub);
+  if(missing) { showError(new Error("Video \"" + missing.dir + "\" chưa chọn phần cần làm lại (Lá số, Dịch hoặc Lồng tiếng).")); return; }
+  if(!await askConfirm("Làm lại " + items.length + " video đã chọn" + (reupload_youtube ? " và tự xóa video cũ trên YouTube để đăng bản mới?" : "?"))) return;
+  posting = true;
+  $("error").textContent = "";
+  try {
+    const response = await fetch("/action", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},
+      body:JSON.stringify({
+        action:"redo_playlist", folder,
+        videos:items.map(it => it.dir),
+        items,
+        redo_charts:items.some(it => it.redo_charts),
+        redo_translate:items.some(it => it.redo_translate),
+        redo_dub:items.some(it => it.redo_dub),
+        reupload_youtube,
+        chart_provider:$("redo-chart-provider").value,
+        chart_layout:$("redo-chart-layout").value,
+        voice:$("redo-voice").value || "Adam"
+      })
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    selected = "";
+    localStorage.removeItem("video-demo-job");
+  } catch(error) { showError(error); }
+  finally { posting = false; refresh().catch(showConnectionError); }
+};
+loadRedoPlaylists();
+</script>
+</html>
