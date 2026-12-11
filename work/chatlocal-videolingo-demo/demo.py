@@ -3350,6 +3350,33 @@ def list_ket_qua_playlists():
     return playlists
 
 
+def start_redo_download(v_dir):
+    """Tải sẵn video kế tiếp của playlist làm lại khi video hiện tại đang chạy. Trả về (luồng, kết quả)
+    với kết quả["job"] là job đã tạo và tải xong (hoặc None nếu lỗi: tới lượt thì tự tạo như bình thường)."""
+    result = {"job": None}
+
+    def work():
+        try:
+            source = (v_dir / "nguon.txt").read_text(encoding="utf-8-sig").strip() if (v_dir / "nguon.txt").is_file() else ""
+            if not source.startswith(("http://", "https://")) or STOP_QUEUE.exists():
+                return
+            job = create({"source": source, "folder": ""})
+            with (job / "tai-truoc.txt").open("wb") as log:
+                process = subprocess.Popen([sys.executable, "-u", __file__, "download", str(job), "0"],
+                                           stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                PREFETCH["process"] = process
+                process.wait()
+                PREFETCH["process"] = None
+            if process.returncode == 0:
+                result["job"] = job
+        except Exception as exc:
+            print(f"Chưa tải sẵn được video kế tiếp của playlist: {exc}", file=sys.stderr, flush=True)
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    return thread, result
+
+
 def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, redo_translate=False,
                           redo_dub=False, chart_provider="codex", chart_layout_name="full",
                           reupload_youtube=True, items=None):
@@ -3367,7 +3394,8 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
     playlist_dir = ROOT / "Ket-qua" / folder
     try:
         save()
-        for item in work_items:
+        pre_download = {}  # tên video -> (luồng, kết quả) của video đã tải sẵn
+        for position, item in enumerate(work_items):
             v_name = item["dir"]
             item_charts = bool(item.get("redo_charts", redo_charts))
             item_translate = bool(item.get("redo_translate", redo_translate))
@@ -3394,7 +3422,17 @@ def execute_redo_playlist(folder, video_dirs, voice, lock, redo_charts=False, re
                 m = re.match(r"^(\d+)\s*-\s*(.+)$", v_name)
                 index = int(m.group(1)) if m else 1
                 name = m.group(2) if m else v_name
-                job = create({"source": source, "folder": ""})
+                job = None
+                pre = pre_download.pop(v_name, None)
+                if pre:
+                    pre[0].join()
+                    job = pre[1]["job"]
+                if job is None:
+                    job = create({"source": source, "folder": ""})
+                if position + 1 < len(work_items) and not STOP_QUEUE.exists():
+                    next_name = work_items[position + 1]["dir"]
+                    if next_name not in pre_download:
+                        pre_download[next_name] = start_redo_download(playlist_dir / next_name)
                 atomic(job / "tieu-de-vi.txt", name)
                 set_playlist_placement(job, folder, index, name)
 
