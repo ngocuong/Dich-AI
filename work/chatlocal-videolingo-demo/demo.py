@@ -1492,7 +1492,7 @@ def save_chart(job, chart):
 
 AUTO_CHART_TRANSLATORS = {"codex": "ChatGPT qua Codex", "gemini": "Gemini"}
 CHART_ENGINE_NAMES = {**AUTO_CHART_TRANSLATORS, "claude": "Claude"}
-CHART_FALLBACK_ORDER = {"gemini": ["gemini", "codex", "claude"], "codex": ["codex", "gemini", "claude"]}
+CHART_FALLBACK_ORDER = {"gemini": ["codex", "claude"], "codex": ["codex", "claude"]}  # Gemini quá chậm, chỉ ChatGPT và Claude
 CHART_TRANSLATORS = {"", "chatlocal", "claude", *AUTO_CHART_TRANSLATORS}
 _CHART_POINT = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
 ZIWEI_CHART_SCHEMA = {
@@ -1751,7 +1751,7 @@ def translate_chart_drafts(directory, provider, *, render=False, image_name=None
                     print(f"{CHART_ENGINE_NAMES[engine]} lỗi ở {image.name} ({str(exc)[:200]})."
                           + (f" Chuyển sang {CHART_ENGINE_NAMES[nxt[0]]}." if nxt else ""), flush=True)
             if text is None:
-                raise RuntimeError(f"Cả Gemini, ChatGPT và Claude đều chưa đọc được {image.name}: {last_error}")
+                raise RuntimeError(f"Cả ChatGPT và Claude đều chưa đọc được {image.name}: {last_error}")
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError(f"{provider} chưa trả bản dịch cho {image.name}. Ảnh gốc đã được giữ lại.")
         if render:
