@@ -3796,7 +3796,7 @@ class Handler(BaseHTTPRequestHandler):
             if not queue_file.exists():
                 return self.send({"error": "Không có playlist đang chạy."}, code=409)
             queue = json.loads(queue_file.read_text())
-            if queue.get("phase") != "Đang xử lý":
+            if queue.get("phase") not in ("Đang xử lý", "Đang làm lại playlist"):
                 return self.send({"error": "Không có playlist đang chạy."}, code=409)
             STOP_QUEUE.touch()
             pause_retries()
