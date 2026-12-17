@@ -132,10 +132,10 @@ def model_size(requested=None):
 def resolve_engine(requested=None):
     """auto -> MLX on Apple Silicon (qwen-asr only if it is what this environment has), else transformers."""
     engine = str(requested or load_key_or("whisper.qwen_engine", "auto")).lower()
-    if engine == "mlx" and not _apple_silicon():
-        engine = "transformers"
     if engine not in ("auto", "mlx", "transformers"):
         raise ValueError(f"whisper.qwen_engine must be 'auto', 'mlx' or 'transformers', got {engine!r}")
+    if engine == "mlx" and not _apple_silicon():
+        engine = "auto"  # config chép từ máy Mac: MLX chỉ chạy trên Apple Silicon, nơi khác dùng transformers
     if engine == "auto":
         # Apple Silicon requirements install mlx-audio, not qwen-asr; point a broken install back to it.
         mlx = _apple_silicon() and (_installed("mlx_audio") or not _installed("qwen_asr"))

@@ -3775,8 +3775,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
             return self.send({"error": "Mở bằng địa chỉ trên máy."}, code=403)
         if self.path == "/license-status":
-            info = license_status()
-            return self.send({"ok": info["ok"], "message": info["message"], "expires": info["expires"]})
+            license_info = license_status()
+            return self.send({"ok": license_info["ok"], "message": license_info["message"], "expires": license_info["expires"]})
         if not license_status()["ok"]:
             if self.path == "/":
                 return self.send((HERE / "gate.html").read_text().replace("__TOKEN__", TOKEN).encode(), "text/html")
@@ -3912,8 +3912,8 @@ class Handler(BaseHTTPRequestHandler):
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= 4096:
                     raise ValueError("Key không hợp lệ.")
-                info = activate_license(json.loads(self.rfile.read(size)).get("key"))
-                return self.send({"ok": True, "expires": info["expires"]})
+                license_info = activate_license(json.loads(self.rfile.read(size)).get("key"))
+                return self.send({"ok": True, "expires": license_info["expires"]})
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 return self.send({"error": str(exc)}, code=400)
         if not license_status()["ok"]:
