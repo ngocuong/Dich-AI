@@ -19,11 +19,15 @@ import re
 import subprocess
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
+from filelock import FileLock
+import asr_settings
+from core.asr_backend.asr_key_pool import ASRKeyPool
 from rich import print as rprint
 from core.utils import load_key, load_key_or, except_handler, check_cancel
 from core.asr_backend.speech_edges import trim_speech_windows
@@ -128,6 +132,8 @@ def model_size(requested=None):
 def resolve_engine(requested=None):
     """auto -> MLX on Apple Silicon (qwen-asr only if it is what this environment has), else transformers."""
     engine = str(requested or load_key_or("whisper.qwen_engine", "auto")).lower()
+    if engine == "mlx" and not _apple_silicon():
+        engine = "transformers"
     if engine not in ("auto", "mlx", "transformers"):
         raise ValueError(f"whisper.qwen_engine must be 'auto', 'mlx' or 'transformers', got {engine!r}")
     if engine == "auto":
@@ -710,43 +716,147 @@ def _torch_device():
     return "cpu", torch.float32
 
 
+def _alibaba_transcribe_clip(clip, language_iso, cfg):
+    """Call DashScope native multimodal-generation API -> (text, [(token, start_s, end_s)], usage)."""
+    import base64
+    import httpx
+    wav_bytes = _clip_to_wav_bytes(clip)
+    b64 = base64.b64encode(wav_bytes).decode("ascii")
+    params = {"format": "wav", "sample_rate": str(SAMPLE_RATE)}
+    if language_iso and language_iso != "auto":
+        params["language_hints"] = [language_iso]
+    payload = {
+        "model": cfg["model"],
+        "input": {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "input_audio", "input_audio": {"data": f"data:audio/wav;base64,{b64}"}}
+                    ]
+                }
+            ]
+        },
+        "parameters": params,
+    }
+    resp = httpx.post(
+        cfg["url"],
+        headers={
+            "Authorization": f"Bearer {cfg['api_key']}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=120.0,
+    )
+    if resp.status_code == 200:
+        data = resp.json()
+        if data.get("code") and not data.get("output"):
+            raise RuntimeError("Alibaba ASR " + str(data["code"]))
+        out = data.get("output") if isinstance(data.get("output"), dict) else {}
+        sent = out.get("sentence") or data.get("sentence") or {}
+        if "text" not in out and "text" not in sent:
+            raise ValueError("Missing Alibaba ASR transcript")
+        raw_text = str(out.get("text") or sent.get("text") or "").strip()
+        raw_words = sent.get("words") or []
+        items = []
+        for w in raw_words:
+            wt = str(w.get("text") or "")
+            if not wt:
+                continue
+            bs = max(0.0, float(w.get("begin_time") or 0.0) / 1000.0)
+            es = max(bs, float(w.get("end_time") or 0.0) / 1000.0)
+            items.append((wt, bs, es))
+        return raw_text, items, data.get("usage") or {}
+    body_snip = resp.text.replace(cfg["api_key"], "***")[:240]
+    if resp.status_code == 400 and "ASR_RESPONSE_HAVE_NO_WORDS" in body_snip:
+        return "", [], {}
+    raise RuntimeError(f"Alibaba ASR HTTP {resp.status_code}: {body_snip}")
+
+
+def _clip_to_wav_bytes(clip):
+    import io
+    import wave
+    pcm = np.clip(np.asarray(clip, dtype=np.float32), -1.0, 1.0)
+    pcm16 = (pcm * 32767.0).astype(np.int16)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(pcm16.tobytes())
+    return buf.getvalue()
+
+
+def _cloud_guess_language(text):
+    counts = script_counts(text or "")
+    if counts["Kana"]:
+        return "Japanese"
+    if counts["Hangul"]:
+        return "Korean"
+    if counts["Han"] >= max(1, counts["Latin"]):
+        return "Chinese"
+    if counts["Latin"]:
+        return "English"
+    return "Chinese"
+
+
+def _recognize_cloud(pool, clip, language, hotwords, fixes):
+    def try_key(name, cfg):
+        raw_text, items, _ = _alibaba_transcribe_clip(clip, language, cfg)
+        text = collapse_filler_runs(strip_hotword_echo(apply_term_fixes(raw_text, fixes), hotwords))
+        if text and not items:
+            raise ValueError("Missing Alibaba word timestamps")
+        if text and language and language != "auto" and script_mismatch(text, language, **WINDOW_SCRIPT_LIMITS):
+            raise ValueError("Unexpected transcription language")
+        return text, items
+
+    return pool.run(try_key, check_cancel)
+
+
 @contextmanager
 def asr_session(engine, repo_id):
-    """Load Qwen3-ASR once and yield run(clip, qwen_language or None, max_tokens=None) -> (language, text)."""
+    """Local inference only. Cloud selection happens once per clip, before this fallback."""
     source = _model_source(repo_id)
     model = None
     hotwords, fixes = asr_hotwords(), term_fixes()
-    try:
+
+    def ensure_local():
+        nonlocal model
+        if model is not None:
+            return model
         if engine == "mlx":
             from mlx_audio.stt.utils import load_model
             model = load_model(source)
-
-            def run(clip, language, max_tokens=None):
-                check_cancel()
-                out = model.generate(clip, language=language,
-                                     max_tokens=max_tokens or token_budget(len(clip) / SAMPLE_RATE),
-                                     chunk_duration=WINDOW_SECONDS + 1, min_chunk_duration=MIN_WINDOW_SECONDS,
-                                     hotwords=hotwords or None)
-                detected = language or ",".join(dict.fromkeys(l for l in (out.language or []) if l))
-                return detected, strip_hotword_echo(apply_term_fixes(out.text.strip(), fixes), hotwords)
         else:
             from qwen_asr import Qwen3ASRModel
             device, dtype = _torch_device()
             rprint(f"[cyan]🎮 Qwen3-ASR device:[/cyan] {device}, [cyan]dtype:[/cyan] {dtype}")
             model = Qwen3ASRModel.from_pretrained(source, dtype=dtype, device_map=device,
                                                   max_inference_batch_size=1, max_new_tokens=MAX_NEW_TOKENS)
+        return model
 
-            def run(clip, language, max_tokens=None):
-                check_cancel()
-                # qwen-asr reads this attribute for every generate() call.
-                model.max_new_tokens = max_tokens or token_budget(len(clip) / SAMPLE_RATE)
-                out = model.transcribe(audio=(clip, SAMPLE_RATE), language=language)[0]
-                return language or out.language, strip_hotword_echo(apply_term_fixes(out.text.strip(), fixes), hotwords)
+    def run(clip, language, max_tokens=None):
+        check_cancel()
+        with _local_gpu_lock():
+            local_model = ensure_local()
+            if engine == "mlx":
+                out = local_model.generate(clip, language=language,
+                                           max_tokens=max_tokens or token_budget(len(clip) / SAMPLE_RATE),
+                                           chunk_duration=WINDOW_SECONDS + 1, min_chunk_duration=MIN_WINDOW_SECONDS,
+                                           hotwords=hotwords or None)
+                detected = language or ",".join(dict.fromkeys(l for l in (out.language or []) if l))
+                return detected, strip_hotword_echo(apply_term_fixes(out.text.strip(), fixes), hotwords)
+            local_model.max_new_tokens = max_tokens or token_budget(len(clip) / SAMPLE_RATE)
+            out = local_model.transcribe(audio=(clip, SAMPLE_RATE), language=language)[0]
+            return language or out.language, strip_hotword_echo(apply_term_fixes(out.text.strip(), fixes), hotwords)
+
+    try:
         yield run
     finally:
         # Release the model even when a window fails, so a retry does not start out of memory.
-        del model
-        _free(engine)
+        if model is not None:
+            del model
+            _free(engine)
 
 
 def _transcribe(engine, repo_id, clips, language):
@@ -755,30 +865,35 @@ def _transcribe(engine, repo_id, clips, language):
         return [run(clip, language) for clip in clips]
 
 
+def _local_gpu_lock():
+    return FileLock(str(Path(__file__).resolve().parents[2] / ".asr-inference.lock"))
+
+
 def _align(engine, repo_id, jobs):
     """jobs: [(clip, text, qwen_language)] -> [[(token, start, end)]] relative to each clip."""
     source = _model_source(repo_id)
-    aligner, results = None, []
-    try:
-        if engine == "mlx":
-            from mlx_audio.stt.utils import load_model
-            aligner = load_model(source)
-            align = lambda clip, text, lang: aligner.generate(clip, text=text, language=lang)
-        else:
-            from qwen_asr import Qwen3ForcedAligner
-            device, dtype = _torch_device()
-            aligner = Qwen3ForcedAligner.from_pretrained(source, dtype=dtype, device_map=device)
-            align = lambda clip, text, lang: aligner.align(audio=(clip, SAMPLE_RATE), text=text, language=lang)[0]
-        for clip, text, lang in jobs:
-            check_cancel()
-            result = align(clip, text, lang)
-            results.append([(item.text, item.start_time, item.end_time) for item in result])
-    finally:
-        align = None  # the lambda holds a reference to the aligner
-        del aligner
-        _free(engine)
+    results = []
+    aligner = None
+    with _local_gpu_lock():
+        try:
+            if engine == "mlx":
+                from mlx_audio.stt.utils import load_model
+                aligner = load_model(source)
+                align = lambda clip, text, lang: aligner.generate(clip, text=text, language=lang)
+            else:
+                from qwen_asr import Qwen3ForcedAligner
+                device, dtype = _torch_device()
+                aligner = Qwen3ForcedAligner.from_pretrained(source, dtype=dtype, device_map=device)
+                align = lambda clip, text, lang: aligner.align(audio=(clip, SAMPLE_RATE), text=text, language=lang)[0]
+            for clip, text, lang in jobs:
+                check_cancel()
+                result = align(clip, text, lang)
+                results.append([(item.text, item.start_time, item.end_time) for item in result])
+        finally:
+            align = None  # the lambda holds a reference to the aligner
+            del aligner
+            _free(engine)
     return results
-
 
 # ------------------------------------------------------------------
 # Entry point (same signature as whisperX_local.transcribe_audio)
@@ -791,7 +906,7 @@ def transcribe_audio(raw_audio_file, vocal_audio_file, start, end):
     models = MODELS[engine]
     configured = load_key("whisper.language")
     forced = qwen_language(configured)
-    rprint(f"[green]▶️ Qwen3-ASR {size} + ForcedAligner ({engine}) for segment {start:.2f}s to {end:.2f}s...[/green]")
+    rprint(f"[green]ASR {start:.2f}s–{end:.2f}s · Qwen3-ASR {size} ({engine}) trên máy[/green]")
 
     raw = load_audio_segment(raw_audio_file, start, end)
     if vocal_audio_file == raw_audio_file:
@@ -805,20 +920,63 @@ def transcribe_audio(raw_audio_file, vocal_audio_file, start, end):
     # to the same conservatively padded speech window, preserving all offsets.
     windows = trim_speech_windows(raw, windows)
 
-    # 1. transcribe raw audio (auto: probe the language first, then force it per window)
+    # Only windows that exhaust the Alibaba keys need local recognition.
     t0 = time.time()
-    pieces = []
-    with asr_session(engine, models[size]) as run:
-        plan = [(forced, None)] * len(windows) if forced else plan_languages(run, raw, windows)
-        for (a, b), (language, probes) in zip(windows, plan):
-            window = transcribe_window(run, raw, a, b, language, probes, start, forced=bool(forced))
-            if forced:
-                # Text only, no inference: a clearly wrong language fails on its first window.
-                mismatch = script_mismatch(" ".join(text for *_, text in window), configured, **WINDOW_SCRIPT_LIMITS)
-                if mismatch:
-                    raise language_mismatch_error(
-                        f"{start + a / SAMPLE_RATE:.1f}-{start + b / SAMPLE_RATE:.1f}s", forced, mismatch)
-            pieces.extend(window)
+    pieces, native_segments = [], []
+    pool = ASRKeyPool(asr_settings.automatic_keys(), report=rprint)
+    if pool.keys:
+        hotwords, fixes = asr_hotwords(), term_fixes()
+        rprint(f"[cyan]ASR tự động · {len(pool.keys)} key Alibaba → Qwen3-ASR trên máy[/cyan]")
+
+    if forced and windows and pool.keys:
+        def recognize(win):
+            a, b = win
+            return _recognize_cloud(pool, raw[a:b], configured, hotwords, fixes)
+
+        with ThreadPoolExecutor(max_workers=min(5, len(windows))) as executor:
+            results = list(executor.map(recognize, windows))
+        failed = []
+        for (a, b), result in zip(windows, results):
+            if result is None:
+                failed.append((a, b))
+                continue
+            text, items = result
+            if not text:
+                continue
+            if items:
+                words = attach_words(text, items, start + a / SAMPLE_RATE, limit=(b - a) / SAMPLE_RATE)
+                if words:
+                    native_segments.append({"text": text, "start": words[0]["start"],
+                                            "end": words[-1]["end"], "words": words})
+                    continue
+            # Preserve the transcript if only the word alignment needs repair.
+            pieces.append((a, b, forced, text))
+        windows = failed
+        if windows:
+            rprint(f"[yellow]ASR: chạy Qwen3-ASR trên máy cho {len(windows)} đoạn còn lỗi.[/yellow]")
+
+    if windows:
+        with asr_session(engine, models[size]) as local_run:
+            # Auto-language probes use the same key order and keep local language voting.
+            def run(clip, language, max_tokens=None):
+                if not forced and pool.keys:
+                    result = _recognize_cloud(pool, clip, iso_language(language) or "auto", hotwords, fixes)
+                    if result is not None:
+                        text, _ = result
+                        return language or (_cloud_guess_language(text) if text else ""), text
+                return local_run(clip, language, max_tokens=max_tokens)
+
+            plan = [(forced, None)] * len(windows) if forced else plan_languages(run, raw, windows)
+            for (a, b), (language, probes) in zip(windows, plan):
+                check_cancel()
+                window = transcribe_window(run, raw, a, b, language, probes, start, forced=bool(forced))
+                if forced:
+                    mismatch = script_mismatch(" ".join(text for *_, text in window), configured, **WINDOW_SCRIPT_LIMITS)
+                    if mismatch:
+                        raise language_mismatch_error(
+                            f"{start + a / SAMPLE_RATE:.1f}-{start + b / SAMPLE_RATE:.1f}s", forced, mismatch)
+                pieces.extend(window)
+    pieces.sort(key=lambda piece: piece[0])
     rprint(f"[cyan]⏱️ time transcribe:[/cyan] {time.time() - t0:.2f}s")
 
     if forced:
@@ -854,4 +1012,7 @@ def transcribe_audio(raw_audio_file, vocal_audio_file, start, end):
         if words:
             segments.append({"text": text, "start": words[0]["start"],
                              "end": words[-1]["end"], "words": words})
+    if native_segments:
+        segments.extend(native_segments)
+        segments.sort(key=lambda s: s["start"])
     return {"language": detected, "segments": segments}

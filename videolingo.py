@@ -96,7 +96,9 @@ def offer_python():
 def install():
     """Lần đầu: tạo môi trường Python riêng và cài thư viện."""
     if PYTHON.exists() and READY.exists():
-        return
+        check = subprocess.run([str(PYTHON), "-c", "import httpx, filelock"], capture_output=True)
+        if check.returncode == 0:
+            return
     if PYTHON.exists() and not python_ok([str(PYTHON)]):
         import shutil
         print("Môi trường cũ dùng Python không phù hợp. Đang tạo lại...", flush=True)

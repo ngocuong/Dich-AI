@@ -22,3 +22,15 @@ history/
 license.key
 
 /VideoLingo/custom_terms.goc.xlsx
+
+# Runtime credentials and private working files
+/VideoLingo/asr_api.json*
+/VideoLingo/.asr_api.*
+/VideoLingo/.api-*
+/VideoLingo/.asr-inference.lock
+*.log
+*.key
+*.pem
+*credentials*.json
+*oauth*.json
+deepseek*.json

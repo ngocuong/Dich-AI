@@ -13,11 +13,69 @@ button{background:#244577;margin:9px 4px 0 0;cursor:pointer}button:disabled{opac
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c9e1;max-height:220px;overflow:auto}
 #chart-panel{margin:16px 0 4px;padding:0 14px 14px;border:1px solid #53657c;border-radius:8px}#chart-panel legend{padding:0 5px;font-weight:600}#chart-panel input[type=file]{max-width:100%}
 details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap:anywhere}#error{color:#ffaf9f}
+.cloud-tools details{margin-top:0}.cloud-tools details details{margin-top:14px}
+.cloud-tools form,.provider-row{padding:12px;margin-top:12px;background:#111927;border-radius:10px;overflow-wrap:anywhere}
+.cloud-tools small{line-height:1.5}.cloud-tools code:not(:empty){display:block;padding:8px;margin-top:6px;background:#11151c;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.cloud-tools p[role=status]:empty{display:none}.cloud-tools input{margin-bottom:8px}
 </style>
 <main>
 <div id="setup-banner" hidden style="border:1px solid #d29922;border-radius:6px;padding:10px;margin:10px 0"></div>
 <h1>VideoLingo × Chatlocal × File × MP3</h1>
 <p>Nhận dạng tiếng Trung, dịch sang tiếng Việt và lồng tiếng trên máy.</p>
+<section class="cloud-tools">
+<details id="asr-panel">
+<summary>Alibaba ASR · Nhận dạng giọng nói <small id="asr-summary"></small></summary>
+<p>Thử từng key Alibaba miễn phí rồi đến key trả phí. Nếu tất cả đều lỗi, Qwen trên máy chỉ xử lý các đoạn còn thiếu.</p>
+<small>Khi có key, âm thanh cần nhận dạng được gửi tới Alibaba. Xóa hết key để chỉ chạy trên máy.</small>
+<div id="asr-list"></div>
+<button type="button" id="asr-add">+ Thêm key</button>
+<button type="button" id="asr-reveal" aria-pressed="false" disabled>Hiện tất cả key</button>
+<small id="asr-privacy" hidden>Key tự ẩn sau 30 giây.</small>
+<form id="asr-new" hidden>
+<label for="asr-new-label">Tên gợi nhớ</label>
+<input id="asr-new-label" type="text" maxlength="60" autocomplete="off">
+<label for="asr-new-kind">Loại key</label>
+<select id="asr-new-kind"><option value="free">Miễn phí</option><option value="paid">Trả phí</option></select>
+<label for="asr-new-key">Key Alibaba</label>
+<input id="asr-new-key" type="password" autocomplete="new-password" spellcheck="false" required>
+<code id="asr-draft"></code>
+<small>Key mới tự tham gia nhận dạng và có thể phát sinh chi phí.</small><br>
+<button type="submit">Lưu key mới</button>
+<button type="button" id="asr-cancel">Hủy</button>
+</form>
+<details id="asr-advanced">
+<summary>Endpoint và model Alibaba</summary>
+<small>Nhập URL nhận dạng đầy đủ của Alibaba và tên model có mốc thời gian từng từ trước khi lưu key đầu tiên.</small>
+<label for="asr-url">Endpoint HTTPS</label>
+<input type="text" id="asr-url" spellcheck="false" autocomplete="off">
+<label for="asr-model">Model</label>
+<input type="text" id="asr-model" spellcheck="false">
+<button type="button" id="asr-save">Lưu endpoint và model</button>
+</details>
+<p id="asr-status" role="status"></p>
+</details>
+</section>
+<section class="cloud-tools">
+<details id="translation-panel">
+<summary>KingOfAPI · Dịch và rà phụ đề <small id="translation-summary"></small></summary>
+<p>Khi bật, phụ đề và ngữ cảnh bài học được gửi đến API chính. Các API dự phòng sẽ được thử theo thứ tự nếu API chính lỗi. Ảnh chỉ được gửi đến KingOfAPI khi bạn chọn dịch vụ này ở mục dịch ảnh.</p>
+<div id="translation-list"></div>
+<button type="button" id="translation-add">+ Thêm API</button>
+<button type="button" id="translation-toggle" disabled>Bật KingOfAPI</button>
+<form id="translation-form" hidden>
+<label for="translation-url">Base URL HTTPS của dịch vụ tương thích OpenAI</label>
+<input type="text" id="translation-url" placeholder="Địa chỉ kết thúc bằng /v1" required autocomplete="off" spellcheck="false">
+<label for="translation-model">Tên model DeepSeek hoặc model tương thích</label>
+<input type="text" id="translation-model" required spellcheck="false">
+<label for="translation-key">API key</label>
+<input type="password" id="translation-key" autocomplete="new-password" spellcheck="false" required>
+<button type="submit">Lưu API</button>
+<button type="button" id="translation-cancel">Hủy</button>
+</form>
+<p id="translation-status" role="status"></p>
+<small id="translation-usage"></small>
+</details>
+</section>
 <section>
 <details>
 <summary>Token ChatGpt dự phòng</summary>
@@ -45,7 +103,7 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <label for="gemini-key">Gemini API key</label>
 <input type="password" id="gemini-key" autocomplete="off" required>
 <label for="gemini-name">Tài khoản mail (không bắt buộc, để nhớ key của mail nào)</label>
-<input type="text" id="gemini-name" autocomplete="off" maxlength="80" placeholder="vd: ten@gmail.com">
+<input type="text" id="gemini-name" autocomplete="off" maxlength="80" placeholder="Tên gợi nhớ">
 <button id="gemini-save" type="submit" disabled>Thêm key Gemini</button>
 </form>
 <label for="gemini-list">Các key Gemini đã lưu</label>
@@ -115,7 +173,7 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <button id="newVoiceAdd" type="button">Thêm giọng này</button> <small id="newVoiceNote"></small>
 </details>
 <input type="hidden" id="engine" value="chatgpt">
-<p><small>Dịch bản đầu: ChatGPT qua Chatlocal. Chỉ khi hết phiên mới dùng Gemini API 3.8 Flash.</small></p>
+<p><small id="translation-mode">Dịch bằng ChatGPT qua Chatlocal. Khi hết phiên, ứng dụng thử Gemini.</small></p>
 <fieldset id="review-panel">
 <legend>Rà lại từng nhóm 80 câu</legend>
 <small>Chỉ tick dịch vụ bạn đã đăng ký gói trả phí. Dịch vụ không tick sẽ không được chọn và không bao giờ bị gọi.</small>
@@ -141,6 +199,7 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <option value="">Tắt dịch lá số tự động</option>
 <option value="codex">ChatGPT đọc và dịch ảnh lá số</option>
 <option value="gemini">Gemini đọc và dịch ảnh lá số</option>
+<option value="deepseek" disabled>KingOfAPI (cần model hỗ trợ ảnh)</option>
 </select>
 <div id="chart-layout-control" hidden>
 <label for="chart-layout">Kiểu chèn lá số</label>
@@ -228,6 +287,7 @@ details{margin-top:16px}summary{cursor:pointer}small{color:#b8c9e1;overflow-wrap
 <select id="redo-chart-provider">
 <option value="codex" selected>ChatGPT đọc và dịch ảnh lá số (lỗi hoặc hết phiên thì chuyển Claude)</option>
 <option value="gemini">Gemini đọc và dịch ảnh lá số</option>
+<option value="deepseek" disabled>KingOfAPI (cần model hỗ trợ ảnh)</option>
 </select>
 <label for="redo-chart-layout">Kiểu chèn lá số</label>
 <select id="redo-chart-layout">
@@ -284,6 +344,178 @@ function askConfirm(message) {
   });
 }
 const $ = id => document.getElementById(id);
+// Provider state contains only masked key tails. Keep any reveal outside the polling data.
+let cloudSnapshot = "", cloudPending = false, asrInfo = null, translator = null;
+let exposed = null, revealTimer, revealSequence = 0, endpointDirty = false;
+async function providerRequest(path, data) {
+  const response = await fetch(path, {method:"POST", cache:"no-store", mode:"same-origin",
+    headers:{"Content-Type":"application/json","X-Demo-Token":"__TOKEN__"},body:JSON.stringify(data)});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Không cập nhật được cấu hình.");
+  return result;
+}
+function providerRow(text) {
+  const row = document.createElement("div");
+  row.className = "provider-row";
+  const label = document.createElement("div");
+  label.textContent = text;
+  row.append(label);
+  return row;
+}
+function providerButton(row, label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.onclick = action;
+  row.append(button);
+}
+function drawAsr() {
+  const keys = asrInfo?.keys || [];
+  $("asr-summary").textContent = keys.length ? "· " + keys.length + " key → Qwen trên máy" : "· Qwen trên máy";
+  $("asr-reveal").disabled = !keys.length && $("asr-new").hidden;
+  $("asr-list").replaceChildren(...keys.map((key, i) => {
+    const label = [key.label, key.paid ? "Trả phí" : "Miễn phí", "…" + key.key_tail].filter(Boolean).join(" · ");
+    const row = providerRow((i+1) + ". " + label);
+    const secret = exposed?.find(k => k.name === "alibaba" && k.id === key.id);
+    if (secret) {
+      const code = document.createElement("code");
+      code.textContent = secret.value;
+      row.append(code);
+    }
+    providerButton(row,"Xóa",async () => {
+      hideAsr();
+      if (await askConfirm("Xóa key Alibaba " + label + "?"))
+        await updateCloud("asr","/asr-keys",{action:"delete",name:"alibaba",id:key.id});
+    });
+    return row;
+  }));
+}
+function hideAsr() {
+  revealSequence++;
+  clearTimeout(revealTimer);
+  exposed = null;
+  $("asr-privacy").hidden = true;
+  $("asr-draft").textContent = "";
+  $("asr-reveal").textContent = "Hiện tất cả key";
+  $("asr-reveal").setAttribute("aria-pressed","false");
+  drawAsr();
+}
+$("asr-reveal").onclick = async () => {
+  if (exposed) return hideAsr();
+  const sequence = ++revealSequence;
+  try {
+    const data = await providerRequest("/asr-keys",{action:"reveal"});
+    if (sequence !== revealSequence || document.hidden || !$("asr-panel").open) return;
+    exposed = data.keys;
+    $("asr-privacy").hidden = false;
+    $("asr-reveal").textContent = "Ẩn tất cả key";
+    $("asr-reveal").setAttribute("aria-pressed","true");
+    $("asr-draft").textContent = $("asr-new-key").value;
+    drawAsr();
+    revealTimer = setTimeout(hideAsr,30000);
+  } catch(e) { $("asr-status").textContent = e.message; }
+};
+$("asr-panel").ontoggle = () => { if (!$("asr-panel").open) hideAsr(); };
+document.addEventListener("visibilitychange",() => { if (document.hidden) hideAsr(); });
+window.addEventListener("pagehide",hideAsr);
+$("asr-new-key").oninput = () => { if (exposed) $("asr-draft").textContent = $("asr-new-key").value; };
+function drawTranslation() {
+  const cfg = translator;
+  $("translation-summary").textContent = cfg.enabled ? "· Đang bật" : "· Đang tắt";
+  $("translation-toggle").disabled = !cfg.accounts.length;
+  $("translation-toggle").textContent = cfg.enabled ? "Tắt KingOfAPI" : "Bật KingOfAPI";
+  $("review-panel").hidden = cfg.enabled;
+  $("translation-mode").textContent = cfg.enabled ? "Đang dùng KingOfAPI để dịch và rà phụ đề." :
+    "Dịch bằng ChatGPT qua Chatlocal. Khi hết phiên, ứng dụng thử Gemini.";
+  for (const select of [$("chart-provider"),$("redo-chart-provider")]) {
+    const opt = select.querySelector('option[value="deepseek"]');
+    if (opt) opt.disabled = !cfg.enabled;
+    if (!cfg.enabled && select.value === "deepseek") select.selectedIndex = 0;
+  }
+  $("translation-list").replaceChildren(...cfg.accounts.map((account,i) => {
+    const label = account.base_url + " · " + account.model + " · …" + account.key_tail;
+    const row = providerRow((i ? "Dự phòng " + i : "Chính") + " · " + label);
+    const action = name => updateCloud("translation","/deepseek-settings",{action:name,id:account.id});
+    if (i) providerButton(row,"Dùng làm chính",() => action("primary"));
+    providerButton(row,"Kiểm tra",async () => {
+      if (await askConfirm("Gửi yêu cầu thử ngắn đến API này? Dịch vụ có thể tính phí.")) await action("test");
+    });
+    providerButton(row,"Xóa",async () => {
+      if (await askConfirm("Xóa cấu hình " + label + "?")) await action("delete");
+    });
+    return row;
+  }));
+  const usage = cfg.usage;
+  $("translation-usage").textContent = usage.calls ? usage.calls + " lượt gọi · " + usage.input + " token vào · " + usage.output + " token ra" : "";
+}
+function syncCloud(state) {
+  if (cloudPending) return;
+  if (state.providerError) {
+    hideAsr();
+    $("translation-status").textContent = state.providerError;
+    return;
+  }
+  if (!state.asrKeys || !state.translationApi) return;
+  const snapshot = JSON.stringify([state.asrKeys,state.translationApi]);
+  if (snapshot === cloudSnapshot) return;
+  cloudSnapshot = snapshot;
+  const next = state.asrKeys.find(p=>p.name === "alibaba");
+  if (JSON.stringify(asrInfo) !== JSON.stringify(next)) {
+    asrInfo = next;
+    hideAsr();
+    if (!endpointDirty) {
+      $("asr-url").value = next.url;
+      $("asr-model").value = next.model;
+    }
+  }
+  translator = state.translationApi;
+  drawTranslation();
+}
+async function updateCloud(panel,path,payload) {
+  if (cloudPending) return false;
+  cloudPending = true;
+  const note = $(panel+"-status");
+  note.textContent = payload.action === "test" ? "Đang kiểm tra…" : "Đang lưu…";
+  try {
+    const data = await providerRequest(path,payload);
+    if (panel === "asr") {
+      asrInfo = data.asr_keys[0];
+      if (payload.action !== "delete") endpointDirty = false;
+      hideAsr();
+    } else if (data.accounts) {
+      translator = data;
+      drawTranslation();
+    }
+    note.textContent = payload.action === "test" ? "API đã phản hồi." : "Đã lưu.";
+    cloudSnapshot = "";
+    return true;
+  } catch(e) { note.textContent = e.message; return false; }
+  finally { cloudPending = false; }
+}
+$("asr-add").onclick = () => {
+  $("asr-new").hidden = false;
+  if (!$("asr-url").value || !$("asr-model").value) $("asr-advanced").open = true;
+  drawAsr();
+  $("asr-new-key").focus();
+};
+$("asr-cancel").onclick = () => { $("asr-new").reset(); $("asr-new").hidden = true; hideAsr(); };
+$("asr-url").oninput = $("asr-model").oninput = () => {endpointDirty = true;};
+const asrEndpoint = () => ({url:$("asr-url").value.trim(),model:$("asr-model").value.trim()});
+$("asr-save").onclick = () => updateCloud("asr","/asr-settings",{alibaba:asrEndpoint()});
+$("asr-new").onsubmit = async e => {
+  e.preventDefault();
+  if (await updateCloud("asr","/asr-keys",{action:"add",name:"alibaba", ...asrEndpoint(),
+    label:$("asr-new-label").value.trim(),paid:$("asr-new-kind").value==="paid",api_key:$("asr-new-key").value.trim()}))
+    $("asr-cancel").click();
+};
+$("translation-add").onclick = () => { $("translation-form").hidden = false; $("translation-url").focus(); };
+$("translation-cancel").onclick = () => { $("translation-form").reset(); $("translation-form").hidden = true; };
+$("translation-form").onsubmit = async e => {
+  e.preventDefault();
+  if (await updateCloud("translation","/deepseek-settings",{action:"add",base_url:$("translation-url").value.trim(),
+      model:$("translation-model").value.trim(),api_key:$("translation-key").value.trim()})) $("translation-cancel").click();
+};
+$("translation-toggle").onclick = () => updateCloud("translation","/deepseek-settings",{action:"enable",enabled:!translator.enabled});
 let selected = localStorage.getItem("video-demo-job") || "", posting = false;
 const picked = new Set();
 let supportsResumeMany = false, jobChoices = "", busy = false, unfinishedJobs = [];
@@ -443,6 +675,7 @@ async function refresh() {
   const state = await response.json();
   $("chart-layout-control").hidden = state.supportsChartLayouts !== true;
   showReview(state.reviewSettings);
+  syncCloud(state);
   const banner = $("setup-banner");
   const missing = state.setupMissing || [];
   banner.hidden = !missing.length;

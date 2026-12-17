@@ -407,6 +407,12 @@ def read_bazi_frames(directory, names, batch, backend, model, cache, *, reuse_fr
         key = ",".join(chunk)
         if key in cached:
             rows, used = cached[key], 0
+        elif active_backend == "deepseek":
+            import translation_api
+            prompt = PROMPT.replace("Hãy dùng công cụ Read mở từng ảnh. ", "")
+            text = translation_api.answer(prompt + "\n" + json.dumps(chunk), images=[directory / f for f in chunk])
+            rows = json.loads(text[text.index("["):text.rindex("]") + 1])
+            used = 0
         elif active_backend in ("gemini", "codex"):
             runners = {"gemini": run_gemini_safe, "codex": run_codex, "claude": lambda d, c: run_claude(d, c, model)}
             names_vi = {"gemini": "Gemini", "codex": "ChatGPT", "claude": "Claude"}
@@ -542,7 +548,7 @@ def recover_missing_charts(entries, readings, plan, names_by_time, directory, ba
     (ChatGPT <-> Gemini) đọc lại đúng khung đó; chỉ nhận lá thiếu khi đọc đủ bốn trụ và không lệch quy tắc.
     Nếu vẫn thiếu thì ghi cảnh báo rõ ràng, không đoán."""
     spent = 0
-    other = "claude" if backend == "codex" else "codex"  # thay phiên ChatGPT và Claude, không dùng Gemini
+    other = "deepseek" if backend == "deepseek" else "claude" if backend == "codex" else "codex"
     cache = Path(directory) / f"du-lieu-doc-anh-lan-2-{other}.json"
     for group in plan["groups"]:
         first = group["samples"][0]
@@ -557,7 +563,7 @@ def recover_missing_charts(entries, readings, plan, names_by_time, directory, ba
             if not missing:
                 continue
             print(f"{start}-{end}s: khung {first}s thấy {len(seen)} lá số nhưng mới có {len(have)}. "
-                  f"Nhờ {'Gemini' if other == 'gemini' else 'ChatGPT'} đọc lại.", flush=True)
+                  f"Nhờ {other} đọc lại.", flush=True)
             again, used = read_bazi_frames(directory, [names_by_time[first]], batch, other, model, cache)
             spent += used
             for side in sorted(missing):
@@ -589,7 +595,7 @@ def auto_detect(video, srt_path, out_json, model="sonnet", every=300, max_frames
     wanted = sorted(set(int(x) for x in wanted))
     uniform = list(range(2 if evidence_dir else 60, int(total), every))
     times = sorted(set(wanted + uniform))
-    strict = backend == "codex" or evidence_dir is not None
+    strict = backend in ("codex", "deepseek") or evidence_dir is not None
     if strict and 1 < max_frames < len(times):
         step = (len(times) - 1) / (max_frames - 1)
         times = [times[round(i * step)] for i in range(max_frames)]

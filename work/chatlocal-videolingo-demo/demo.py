@@ -30,6 +30,9 @@ from asr_review import UNKNOWN_CUE, check_candidates, source_media, rules as asr
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 VL = ROOT / "VideoLingo"
+sys.path.insert(0, str(VL))
+import asr_settings
+import translation_api
 FALLBACK_CONFIG = ROOT / "work/translation-terms-20261105/config.yaml"
 CHAT = ROOT.parent / "chatlocal"
 FILE_KIT = ROOT.parent / "Dich-Local"
@@ -233,7 +236,8 @@ def chatlocal_answer_retry(prompt, session_token=None):
 
 
 def pooled_answer(prompt):
-    """Dịch chính thử hết các phiên ChatGPT trước khi dùng Gemini API."""
+    if translation_api.enabled():
+        return translation_api.answer(prompt)
     return chatgpt_answer(prompt)
 
 
@@ -751,7 +755,7 @@ def review(job, limit, call=completion, identify=classify):
         for row in response:
             n = row.get("id")
             if type(n) is not int or n not in expected or n in seen:
-                raise ValueError("Chatlocal trả câu ngoài phạm vi hoặc trùng số câu.")
+                raise ValueError("Dịch vụ dịch trả câu ngoài phạm vi hoặc trùng số câu.")
             seen.add(n)
             text, uncertain = row.get("vi"), row.get("uncertain")
             if not isinstance(text, str) or not text.strip():
@@ -776,6 +780,7 @@ def review(job, limit, call=completion, identify=classify):
             done.update(validated)
             atomic(checkpoint, json.dumps(done, ensure_ascii=False))
 
+    sender = "KingOfAPI" if translation_api.enabled() else "Chatlocal"
     for offset in range(0, len(pending), 8):
         batch = pending[offset:offset + 8]
         # A standalone 哎。 between phrases can be rendered as one short interjection.
@@ -794,13 +799,13 @@ def review(job, limit, call=completion, identify=classify):
         issues = {}
         if group:
             numbers = ", ".join(str(key[0]) for _, key in group)
-            print("Gửi Chatlocal câu " + numbers, flush=True)
+            print(f"Gửi {sender} câu " + numbers, flush=True)
             validated, issues = request_group(group, {})
             save_validated(validated)
             for item in group:
                 number = item[1][0]
                 if number in issues:
-                    print(f"Yêu cầu Chatlocal sửa riêng câu {number} trong nhóm hiện tại.", flush=True)
+                    print(f"Yêu cầu {sender} sửa riêng câu {number} trong nhóm hiện tại.", flush=True)
                     repaired, remaining = request_group([item], {number: issues[number]})
                     save_validated(repaired)
                     issues.update(remaining)
@@ -998,7 +1003,8 @@ def activate_license(key):
 
 
 def setup_missing():
-    """Những thứ người dùng phải tự nhập (không có sẵn trong repo): phiên ChatGPT và Gemini API key."""
+    if translation_api.enabled():
+        return []
     pool = session_pool()
     missing = []
     if not pool["sessions"]:
@@ -1009,7 +1015,7 @@ def setup_missing():
 
 
 REVIEW_ENGINES = ("claude", "codex", "gemini")
-REVIEW_NAMES = {"claude": "Claude", "codex": "ChatGPT qua Codex", "gemini": "Gemini"}
+REVIEW_NAMES = {"deepseek": "KingOfAPI / DeepSeek", "claude": "Claude", "codex": "ChatGPT qua Codex", "gemini": "Gemini"}
 REVIEW_SETTINGS = JOBS / "rasoat-ai.json"
 
 
@@ -1041,6 +1047,8 @@ def save_review_settings(data):
 
 
 def review_order():
+    if translation_api.enabled():
+        return ["deepseek"]
     settings = review_settings()
     if not settings["engine"]:
         return []
@@ -1136,7 +1144,10 @@ def claude_review(job):
                         if source_zh.get(key, zh[key]) != zh[key] or str(key[0]) in asr
                     ]
                     payload = {"cot": ["id", "zh_goc", "doi_chieu_asr"], "ban_chep": source}
-                    answer = codex_review_batch(prompt, payload) if engine == "codex" else gemini_review_batch(prompt, payload)
+                    if engine == "deepseek":
+                        answer = translation_api.answer(prompt + "\n" + json.dumps(payload, ensure_ascii=False))
+                    else:
+                        answer = codex_review_batch(prompt, payload) if engine == "codex" else gemini_review_batch(prompt, payload)
                     trial_spent = {}
                 rows = json.loads(answer[answer.index("["):answer.rindex("]") + 1])
                 if not isinstance(rows, list):
@@ -1144,7 +1155,8 @@ def claude_review(job):
                 for name, value in trial_spent.items():
                     spent[name] = spent.get(name, 0) + value
                 used_engine = engine
-                models_used.append("Claude Opus" if engine == "claude" else
+                models_used.append("KingOfAPI / DeepSeek" if engine == "deepseek" else
+                                   "Claude Opus" if engine == "claude" else
                                    "ChatGPT qua Codex" if engine == "codex" else "Gemini " + GEMINI_MODEL)
                 break
             except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
@@ -1492,9 +1504,9 @@ def save_chart(job, chart):
     }))
 
 
-AUTO_CHART_TRANSLATORS = {"codex": "ChatGPT qua Codex", "gemini": "Gemini"}
+AUTO_CHART_TRANSLATORS = {"deepseek": "KingOfAPI", "codex": "ChatGPT qua Codex", "gemini": "Gemini"}
 CHART_ENGINE_NAMES = {**AUTO_CHART_TRANSLATORS, "claude": "Claude"}
-CHART_FALLBACK_ORDER = {"gemini": ["codex", "claude"], "codex": ["codex", "claude"]}  # Gemini quá chậm, chỉ ChatGPT và Claude
+CHART_FALLBACK_ORDER = {"deepseek": ["deepseek"], "gemini": ["codex", "claude"], "codex": ["codex", "claude"]}  # Gemini quá chậm, chỉ ChatGPT và Claude
 CHART_TRANSLATORS = {"", "chatlocal", "claude", *AUTO_CHART_TRANSLATORS}
 _CHART_POINT = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
 ZIWEI_CHART_SCHEMA = {
@@ -1535,6 +1547,8 @@ def auto_chart_choice(chart):
     provider = chart.get("provider")
     if not provider:
         return None
+    if provider == "deepseek" and not translation_api.enabled():
+        raise ValueError("Bật KingOfAPI và chọn model hỗ trợ ảnh trước khi đọc lá số.")
     if not isinstance(provider, str) or provider not in AUTO_CHART_TRANSLATORS:
         raise ValueError("Chọn dịch vụ dịch ảnh lá số hợp lệ.")
     return {"provider": provider, "layout": chart_layout(chart)}
@@ -1736,7 +1750,9 @@ def translate_chart_drafts(directory, provider, *, render=False, image_name=None
             last_error = None
             for engine in order:
                 try:
-                    if engine == "gemini":
+                    if engine == "deepseek":
+                        text = translation_api.answer(prompt, images=[directory / f for f in images])
+                    elif engine == "gemini":
                         text = gemini_image_text(directory, images, prompt, "gemini-4-carbon-medium",
                                                  schema=ZIWEI_CHART_SCHEMA if render else None)
                     elif engine == "codex":
@@ -1753,7 +1769,7 @@ def translate_chart_drafts(directory, provider, *, render=False, image_name=None
                     print(f"{CHART_ENGINE_NAMES[engine]} lỗi ở {image.name} ({str(exc)[:200]})."
                           + (f" Chuyển sang {CHART_ENGINE_NAMES[nxt[0]]}." if nxt else ""), flush=True)
             if text is None:
-                raise RuntimeError(f"Cả ChatGPT và Claude đều chưa đọc được {image.name}: {last_error}")
+                raise RuntimeError(f"Chưa đọc được {image.name}: {last_error}")
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError(f"{provider} chưa trả bản dịch cho {image.name}. Ảnh gốc đã được giữ lại.")
         if render:
@@ -2796,7 +2812,7 @@ def retry_videos_when_ready():
             continue
         pool = session_pool()
         now = time.time()
-        if pool["primary_until"] > now and not gemini_ready(pool, now) and not any(
+        if not translation_api.enabled() and pool["primary_until"] > now and not gemini_ready(pool, now) and not any(
             session_state(session, now) == "ready" for session in pool["sessions"]
         ):
             continue
@@ -3750,6 +3766,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(body)
 
@@ -3757,8 +3775,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
             return self.send({"error": "Mở bằng địa chỉ trên máy."}, code=403)
         if self.path == "/license-status":
-            status = license_status()
-            return self.send({"ok": status["ok"], "message": status["message"], "expires": status["expires"]})
+            info = license_status()
+            return self.send({"ok": info["ok"], "message": info["message"], "expires": info["expires"]})
         if not license_status()["ok"]:
             if self.path == "/":
                 return self.send((HERE / "gate.html").read_text().replace("__TOKEN__", TOKEN).encode(), "text/html")
@@ -3798,6 +3816,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.send({"error": str(exc)}, code=503)
         elif self.path == "/state":
+            try:
+                providers = {"asrKeys": asr_settings.public_keys(),
+                             "translationApi": translation_api.public_settings()}
+            except (ValueError, TypeError, AttributeError, KeyError):
+                providers = {"providerError": "Không đọc được cấu hình API. Đã giữ nguyên dữ liệu."}
             jobs = []
             for title in JOBS.glob("*/ten.txt"):
                 try:
@@ -3838,13 +3861,13 @@ class Handler(BaseHTTPRequestHandler):
                     with log_path.open("rb") as log:
                         log.seek(max(0, log.seek(0, 2) - 4000))
                         file["log"] = log.read().decode(errors="replace")
-            self.send({"folders": folders, "jobs": resumable, "busy": busy, "file": file,
+            self.send({**providers, "folders": folders, "jobs": resumable, "busy": busy, "file": file,
                        "supportsFiles": False, "supportsLiveBackup": True, "backupSessions": [
                            {"id": session_id(session), "state": session_state(session, time.time()),
                             "until": session.get("until", 0), "name": session_label(session)}
                            for session in session_pool()["sessions"]
                        ], "geminiKeys": gemini_state(),
-                       "supportsStop": True, "supportsStopNow": True, "supportsResumeMany": True, "supportsDeleteJobs": True, "supportsChartLayouts": True, "reviewSettings": review_settings(), "setupMissing": setup_missing(), "licenseExpires": _license["expires"], "queue": queue, "activeJob": active_id,
+                       "supportsStop": True, "supportsStopNow": True, "supportsResumeMany": True, "supportsDeleteJobs": True, "supportsChartLayouts": True, "reviewSettings": review_settings(), "setupMissing": [providers["providerError"]] if "providerError" in providers else setup_missing(), "licenseExpires": _license["expires"], "queue": queue, "activeJob": active_id,
                        "waitingForSession": any(JOBS.glob("retry-429-*.json"))})
         elif self.path.startswith("/file-result/"):
             match = re.fullmatch(r"/file-result/(?:(\d{1,2})/)?([a-z.-]+)", self.path)
@@ -3881,7 +3904,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.headers.get("Host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
-                or self.path not in ("/action", "/stop", "/stop-now", "/file", "/backup-api", "/youtube", "/pick-folder", "/review-settings", "/license-activate", "/voice-add")
+                or self.path not in ("/action", "/stop", "/stop-now", "/file", "/backup-api", "/youtube", "/pick-folder", "/review-settings", "/license-activate", "/voice-add", "/asr-keys", "/asr-settings", "/deepseek-settings")
                 or self.headers.get("X-Demo-Token") != TOKEN):
             return self.send({"error": "Mở lại trang demo."}, code=403)
         if self.path == "/license-activate":
@@ -3889,12 +3912,43 @@ class Handler(BaseHTTPRequestHandler):
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= 4096:
                     raise ValueError("Key không hợp lệ.")
-                status = activate_license(json.loads(self.rfile.read(size)).get("key"))
-                return self.send({"ok": True, "expires": status["expires"]})
+                info = activate_license(json.loads(self.rfile.read(size)).get("key"))
+                return self.send({"ok": True, "expires": info["expires"]})
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 return self.send({"error": str(exc)}, code=400)
         if not license_status()["ok"]:
             return self.send({"error": "Cần nhập key để dùng VideoLingo."}, code=402)
+        if self.path in ("/asr-keys", "/asr-settings", "/deepseek-settings"):
+            if (self.headers.get("Origin") != "http://" + self.headers["Host"]
+                    or self.headers.get_content_type() != "application/json"):
+                return self.send({"error": "Chỉ dùng giao diện trên máy."}, code=403)
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 16384:
+                    raise ValueError("Yêu cầu cấu hình không hợp lệ.")
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError("Cấu hình không hợp lệ.")
+                action = data.get("action")
+                if self.path == "/deepseek-settings":
+                    if action == "test":
+                        return self.send(translation_api.test_connection(data.get("id")))
+                    return self.send(translation_api.update(data))
+                if self.path == "/asr-settings":
+                    asr_settings.save(data)
+                elif action == "reveal":
+                    return self.send({"keys": asr_settings.reveal_keys()})
+                elif action == "add":
+                    asr_settings.add_key(data)
+                elif action == "delete":
+                    asr_settings.delete_key(data)
+                else:
+                    raise ValueError("Thao tác key không hợp lệ.")
+                return self.send({"asr_keys": asr_settings.public_keys()})
+            except (TypeError, KeyError, UnicodeError, json.JSONDecodeError, OSError):
+                return self.send({"error": "Không đọc hoặc lưu được cấu hình API."}, code=400)
+            except (RuntimeError, ValueError) as exc:
+                return self.send({"error": str(exc)}, code=400)
         if self.path == "/youtube":
             import youtube_upload as yt
             try:

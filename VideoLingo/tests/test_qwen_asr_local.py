@@ -13,6 +13,11 @@ from core.asr_backend import qwen_asr_local as qwen
 from core.asr_backend import transcription_cache as cache
 
 
+@pytest.fixture(autouse=True)
+def offline_asr(monkeypatch):
+    monkeypatch.setattr(qwen.asr_settings, "automatic_keys", lambda: [])
+
+
 def words(text, tokens, offset=0.0):
     items = [(token, i, i + 0.5) for i, token in enumerate(tokens)]
     return [w["word"] for w in qwen.attach_words(text, items, offset)]
@@ -131,6 +136,7 @@ def platform_env(monkeypatch):
     (True, {"mlx_audio", "qwen_asr"}, "auto", "mlx"),
     (True, {"qwen_asr"}, "auto", "transformers"),
     (False, {"qwen_asr"}, "auto", "transformers"),
+    (False, {"qwen_asr"}, "mlx", "transformers"),
     (False, {"qwen_asr", "mlx_audio"}, "AUTO", "transformers"),
     (True, {"mlx_audio", "qwen_asr"}, "transformers", "transformers"),
     (True, {"mlx_audio"}, "mlx", "mlx"),
@@ -145,7 +151,7 @@ def test_resolve_engine(platform_env, apple, installed, requested, expected):
     # Apple Silicon requirements install mlx-audio; never tell a Mac user to install qwen-asr.
     (True, set(), "auto", "mlx-audio"),
     (True, {"mlx_audio"}, "transformers", "qwen-asr"),
-    (False, {"qwen_asr"}, "mlx", "mlx-audio"),
+    (False, set(), "mlx", "qwen-asr"),
 ])
 def test_missing_engine_package_explains_fix(platform_env, apple, installed, requested, package):
     platform_env(apple, installed)
